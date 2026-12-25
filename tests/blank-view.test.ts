@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BlankView } from '../src/blank-view';
+import { PRIVACY_GUARD_ICON_ID } from '../src/logo';
 import { BLANK_VIEW_TYPE } from '../src/types';
+import { setMockLanguage } from './mocks/obsidian';
 
 describe('BlankView', () => {
   it('uses a dedicated view type, shows no title and no sensitive labels', () => {
@@ -9,7 +11,8 @@ describe('BlankView', () => {
     expect(view.getViewType()).toBe(BLANK_VIEW_TYPE);
     expect(BLANK_VIEW_TYPE).toBe('privacy-guard-blank');
     expect(view.getDisplayText()).toBe('');
-    expect(view.getIcon()).toBe('shield');
+    expect(view.getIcon()).toBe(PRIVACY_GUARD_ICON_ID);
+    expect(PRIVACY_GUARD_ICON_ID).toBe('privacy-guard-logo');
   });
 
   it('renders only a prominent centered exit button, with no note content', async () => {
@@ -27,10 +30,10 @@ describe('BlankView', () => {
     const button = view.contentEl.querySelector<HTMLButtonElement>('.privacy-guard-exit-button');
     expect(button).not.toBeNull();
     expect(button!.type).toBe('button');
-    expect(button!.textContent).toBe('退出隐私模式');
-    expect(button!.getAttribute('aria-label')).toBe('退出隐私模式');
+    expect(button!.textContent).toBe('Exit Privacy Mode');
+    expect(button!.getAttribute('aria-label')).toBe('Exit privacy mode and restore the previous tab');
     expect(view.contentEl.querySelectorAll('button')).toHaveLength(1);
-    expect(view.contentEl.textContent).toBe('退出隐私模式');
+    expect(view.contentEl.textContent).toBe('Exit Privacy Mode');
     expect(view.contentEl.textContent).not.toContain('Secret');
     expect(view.contentEl.textContent).not.toContain('confidential');
 
@@ -48,6 +51,18 @@ describe('BlankView', () => {
     await Promise.resolve();
 
     expect(onExitRequested).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the exit button in Chinese when Obsidian language is Chinese', async () => {
+    setMockLanguage('zh-CN');
+    const view = new BlankView({} as never, () => {});
+
+    await view.onOpen();
+
+    const button = view.contentEl.querySelector<HTMLButtonElement>('.privacy-guard-exit-button');
+    expect(button).not.toBeNull();
+    expect(button!.textContent).toBe('退出隐私模式');
+    expect(button!.getAttribute('aria-label')).toBe('退出隐私模式并恢复之前的标签页');
   });
 
   it('clears its content and button when closed', async () => {

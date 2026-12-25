@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="privacy-guard-title privacy-guard-desc">
+  <title id="privacy-guard-title">Privacy Guard</title>
+  <desc id="privacy-guard-desc">A shield with a closed eye, representing privacy protection for Obsidian notes.</desc>
+  <defs>
+    <linearGradient id="privacy-guard-bg" x1="32" y1="16" x2="224" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2563EB"/>
+      <stop offset="0.55" stop-color="#4F46E5"/>
+      <stop offset="1" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="privacy-guard-shield" x1="128" y1="42" x2="128" y2="218" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E2E8F0"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#privacy-guard-bg)"/>
+  <path d="M128 42 193 66v58c0 46-27 78-65 94-38-16-65-48-65-94V66l65-24Z" fill="url(#privacy-guard-shield)"/>
+  <path d="M95 128c10.5 11 21.5 16.5 33 16.5s22.5-5.5 33-16.5" fill="none" stroke="#312E81" stroke-width="11" stroke-linecap="round"/>
+  <path d="M105 148.5 99 162M128 153v15M151 148.5l6 13.5" fill="none" stroke="#312E81" stroke-width="10" stroke-linecap="round"/>
+</svg>

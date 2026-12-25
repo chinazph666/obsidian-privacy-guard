@@ -1,4 +1,8 @@
-# Obsidian Privacy Guard
+<p align="center">
+  <img src="logo.svg" alt="Privacy Guard logo" width="96" height="96">
+</p>
+
+<h1 align="center">Obsidian Privacy Guard</h1>
 
 Obsidian 隐私保护插件：在长时间没有操作 Obsidian 时，自动切换到一个真正的空白 Tab，收起左右侧边栏和搜索面板，并隐藏可能暴露笔记内容的界面元素，避免不小心切到 Obsidian 时泄露隐私。
 
@@ -14,6 +18,8 @@ Obsidian 隐私保护插件：在长时间没有操作 Obsidian 时，自动切�
 - 退出时恢复进入保护模式前的活动 Tab 和侧边栏展开状态；若之前的活动 Tab 是搜索面板（已被关闭），会用原状态重新打开。
 - Ribbon 图标和命令面板均可操作。
 - 不访问 Vault 文件系统，不读取或修改任何笔记文件，不发起网络请求。
+- 界面支持中英文：自动跟随 Obsidian 语言设置（`zh*` 使用中文，其余使用英文），覆盖设置页、Ribbon 提示、命令名、状态栏、提示消息和退出按钮。
+- 自带 SVG 盾牌 Logo：`logo.svg` 用于品牌展示，`src/logo.ts` 中的单色 SVG 注册为 Obsidian 图标，用于 Ribbon 按钮和空白 Tab 图标。
 
 ## 安装
 
@@ -42,16 +48,16 @@ Obsidian 隐私保护插件：在长时间没有操作 Obsidian 时，自动切�
 
 ## 设置
 
-| 配置项 | 默认值 | 说明 |
+| 配置项（英文 / 中文） | 默认值 | 说明 |
 |---|---|---|
-| Enable Privacy Guard | `true` | 是否启用空闲监控与自动进入保护模式 |
-| Idle Timeout | `60` 秒 | 无操作超时时间，范围 1–86400 秒 |
-| Hide Left Sidebar | `true` | 进入保护模式时收起左侧边栏 |
-| Hide Right Sidebar | `true` | 进入保护模式时收起右侧边栏 |
-| Hide Search Panel | `true` | 进入保护模式时关闭搜索面板（`search` 视图） |
-| Restore Previous Tab | `true` | 退出时恢复进入前的活动 Tab |
-| Close Blank Tab On Exit | `true` | 退出时关闭空白 Tab；关闭后保留空白 Tab（下次进入时复用） |
-| Show Status Indicator | `true` | 在状态栏显示 Privacy Guard 状态 |
+| Enable Privacy Guard / 启用 Privacy Guard | `true` | 是否启用空闲监控与自动进入保护模式 |
+| Idle Timeout / 空闲超时 | `60` 秒 | 无操作超时时间，范围 1–86400 秒 |
+| Hide Left Sidebar / 隐藏左侧边栏 | `true` | 进入保护模式时收起左侧边栏 |
+| Hide Right Sidebar / 隐藏右侧边栏 | `true` | 进入保护模式时收起右侧边栏 |
+| Hide Search Panel / 隐藏搜索面板 | `true` | 进入保护模式时关闭搜索面板（`search` 视图） |
+| Restore Previous Tab / 恢复之前的标签页 | `true` | 退出时恢复进入前的活动 Tab |
+| Close Blank Tab On Exit / 退出时关闭空白标签页 | `true` | 退出时关闭空白 Tab；关闭后保留空白 Tab（下次进入时复用） |
+| Show Status Indicator / 显示状态栏指示器 | `true` | 在状态栏显示 Privacy Guard 状态 |
 
 配置保存在插件自己的 `data.json` 中（由 Obsidian `loadData` / `saveData` 管理），重启 Obsidian 后自动恢复。
 
@@ -103,13 +109,16 @@ npm test           # Vitest 单元测试（jsdom + Obsidian API mock）
 ### 目录结构
 
 ```text
+logo.svg                    # 品牌 SVG Logo（盾牌 + 闭眼）
 src/
-├── main.ts                 # 插件入口与生命周期、命令/Ribbon/状态栏集成
+├── main.ts                 # 插件入口与生命周期、图标注册、命令/Ribbon/状态栏集成
 ├── settings.ts             # 设置清洗、输入解析、设置页
 ├── activity-monitor.ts     # 用户活动监听与空闲计时器
 ├── privacy-manager.ts      # 进入/退出隐私模式的协调与失败回滚
-├── blank-view.ts           # 空白 Tab 的自定义 ItemView
+├── blank-view.ts           # 空白 Tab 的自定义 ItemView（居中退出按钮）
 ├── workspace-manager.ts    # 工作区快照、空白 Tab、侧边栏、搜索面板、界面隐藏
+├── i18n.ts                 # 中英文词条与语言检测
+├── logo.ts                 # Obsidian 单色图标 SVG 与图标 ID
 └── types.ts                # 类型、默认设置与常量
 tests/
 ├── mocks/obsidian.ts       # 测试用 obsidian 模块替身
@@ -117,6 +126,7 @@ tests/
 ├── activity-monitor.test.ts
 ├── blank-view.test.ts
 ├── settings.test.ts
+├── i18n.test.ts
 ├── workspace-manager.test.ts
 ├── privacy-manager.test.ts
 └── main.test.ts
@@ -128,4 +138,5 @@ tests/
 - 空白视图：独立 View Type、不显示标题、只渲染居中「退出隐私模式」按钮、不包含敏感内容、点击触发退出回调、关闭时清理内容。
 - 工作区管理：快照与恢复、空白 Tab 创建/复用/关闭、侧边栏按配置收起并恢复、关闭搜索面板、原 Tab 被关闭时按 ViewState 重建。
 - 隐私协调：自动与手动进入、退出、已激活时幂等、保护模式下活动不退出、失败回滚、并发进入/退出、卸载清理。
-- 插件集成：默认设置与持久化设置加载、Ribbon / 命令面板、禁用与启用、状态栏指示、超时设置变更、模拟重启、卸载清理；测试中 `app` 不包含 `vault`，验证插件不触碰 Vault。
+- 国际化：中英文词条键集合一致且非空；`getLanguage()`、`localStorage`、`navigator.language` 的语言检测回退。
+- 插件集成：默认设置与持久化设置加载、无头图标注册、Ribbon / 命令面板、中英文界面、禁用与启用、状态栏指示、超时设置变更、模拟重启、卸载清理；测试中 `app` 不包含 `vault`，验证插件不触碰 Vault。

@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrivacyGuardPlugin from '../src/main';
 import { BlankView } from '../src/blank-view';
+import { PRIVACY_GUARD_ICON_ID } from '../src/logo';
 import {
   BLANK_VIEW_TYPE,
   DEFAULT_SETTINGS,
   PRIVACY_UI_CLASS,
   type PrivacyGuardSettings,
 } from '../src/types';
-import { Notice, Plugin as MockPlugin } from './mocks/obsidian';
+import { Notice, Plugin as MockPlugin, addedIcons, setMockLanguage } from './mocks/obsidian';
 import { FakeWorkspace } from './helpers/fake-workspace';
 
 interface PluginInternals {
@@ -91,7 +92,8 @@ describe('PrivacyGuardPlugin', () => {
     expect(mockPlugin.commands[0]).toMatchObject({ id: 'exit-privacy-mode', name: 'Exit Privacy Mode' });
 
     expect(mockPlugin.ribbonIcons).toHaveLength(1);
-    expect(mockPlugin.ribbonIcons[0]).toMatchObject({ icon: 'shield', title: 'Privacy Guard' });
+    expect(mockPlugin.ribbonIcons[0]).toMatchObject({ icon: PRIVACY_GUARD_ICON_ID, title: 'Privacy Guard' });
+    expect(addedIcons.get(PRIVACY_GUARD_ICON_ID)).toContain('<svg');
 
     expect(mockPlugin.settingTabs).toHaveLength(1);
 
@@ -217,7 +219,7 @@ describe('PrivacyGuardPlugin', () => {
     await view.onOpen();
     const button = view.contentEl.querySelector<HTMLButtonElement>('.privacy-guard-exit-button');
     expect(button).not.toBeNull();
-    expect(button!.textContent).toBe('退出隐私模式');
+    expect(button!.textContent).toBe('Exit Privacy Mode');
 
     button!.click();
     await flushAsync();
@@ -327,6 +329,46 @@ describe('PrivacyGuardPlugin', () => {
 
     await advance(1);
     expect(internals.privacyManager.isPrivacyMode).toBe(true);
+  });
+
+  it('uses Chinese UI strings when Obsidian language is Chinese', async () => {
+    setMockLanguage('zh-CN');
+    const { workspace, plugin, mockPlugin, internals } = setup();
+
+    await plugin.onload();
+
+    expect(addedIcons.get(PRIVACY_GUARD_ICON_ID)).toContain('<svg');
+    expect(mockPlugin.ribbonIcons[0]).toMatchObject({
+      icon: PRIVACY_GUARD_ICON_ID,
+      title: 'Privacy Guard 隐私保护',
+    });
+    expect(mockPlugin.commands[0]).toMatchObject({
+      id: 'exit-privacy-mode',
+      name: '退出隐私模式',
+    });
+    expect(mockPlugin.statusBarItems[0].textContent).toBe('Privacy Guard：监控中');
+
+    await mockPlugin.triggerCommand('exit-privacy-mode');
+    expect(Notice.messages).toEqual(['Privacy Guard 当前未处于保护模式。']);
+
+    await mockPlugin.triggerRibbon();
+    expect(mockPlugin.statusBarItems[0].textContent).toBe('Privacy Guard：保护中');
+
+    const viewCreator = mockPlugin.views.get(BLANK_VIEW_TYPE)!;
+    const view = viewCreator({ app: workspace.app }) as BlankView;
+    await view.onOpen();
+    const button = view.contentEl.querySelector<HTMLButtonElement>('.privacy-guard-exit-button');
+    expect(button!.textContent).toBe('退出隐私模式');
+
+    button!.click();
+    await flushAsync();
+    expect(internals.privacyManager.isPrivacyMode).toBe(false);
+    expect(mockPlugin.statusBarItems[0].textContent).toBe('Privacy Guard：监控中');
+
+    await plugin.updateSettings({ enabled: false });
+    expect(mockPlugin.statusBarItems[0].textContent).toBe('Privacy Guard：已关闭');
+    await mockPlugin.triggerRibbon();
+    expect(Notice.messages[Notice.messages.length - 1]).toBe('Privacy Guard 已在设置中禁用。');
   });
 
   it('shows and hides the status indicator according to the setting', async () => {

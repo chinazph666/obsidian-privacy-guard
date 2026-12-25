@@ -1,6 +1,8 @@
-import { Notice, Plugin, type WorkspaceLeaf } from 'obsidian';
+import { Notice, Plugin, addIcon, type WorkspaceLeaf } from 'obsidian';
 import { ActivityMonitor } from './activity-monitor';
 import { BlankView } from './blank-view';
+import { getStrings, type TranslationStrings } from './i18n';
+import { PRIVACY_GUARD_ICON_ID, PRIVACY_GUARD_ICON_SVG } from './logo';
 import { PrivacyManager } from './privacy-manager';
 import {
   normalizeSettings,
@@ -17,9 +19,12 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
   private activityMonitor!: ActivityMonitor;
   private privacyManager!: PrivacyManager;
   private statusBarEl: HTMLElement | null = null;
+  private strings!: TranslationStrings;
 
   async onload(): Promise<void> {
     await this.loadSettings();
+    this.strings = getStrings();
+    addIcon(PRIVACY_GUARD_ICON_ID, PRIVACY_GUARD_ICON_SVG);
 
     this.workspaceManager = new WorkspaceManager(this.app.workspace, document);
     this.activityMonitor = new ActivityMonitor({
@@ -47,10 +52,10 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
     this.statusBarEl.classList.add('privacy-guard-status');
     this.updateStatusIndicator();
 
-    this.addRibbonIcon('shield', 'Privacy Guard', () => this.togglePrivacyMode());
+    this.addRibbonIcon(PRIVACY_GUARD_ICON_ID, this.strings.ribbonTitle, () => this.togglePrivacyMode());
     this.addCommand({
       id: 'exit-privacy-mode',
-      name: 'Exit Privacy Mode',
+      name: this.strings.commandExitName,
       callback: () => this.handleExitRequested(),
     });
 
@@ -112,11 +117,12 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
       return;
     }
     el.style.display = '';
-    let label = 'Privacy Guard: off';
+    const strings = this.strings ?? getStrings();
+    let label = strings.statusOff;
     if (this.privacyManager?.isPrivacyMode) {
-      label = 'Privacy Guard: protected';
+      label = strings.statusProtected;
     } else if (this.settings.enabled) {
-      label = 'Privacy Guard: monitoring';
+      label = strings.statusMonitoring;
     }
     el.textContent = label;
     el.classList.toggle('privacy-guard-status-active', Boolean(this.privacyManager?.isPrivacyMode));
@@ -128,7 +134,7 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
       return;
     }
     if (!this.settings.enabled) {
-      new Notice('Privacy Guard is disabled in settings.');
+      new Notice(this.strings.noticeDisabled);
       return;
     }
     await this.privacyManager.enterPrivacyMode();
@@ -136,7 +142,7 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
 
   private async handleExitRequested(): Promise<void> {
     if (!this.privacyManager.isPrivacyMode) {
-      new Notice('Privacy Guard is not active.');
+      new Notice(this.strings.noticeNotActive);
       return;
     }
     await this.privacyManager.exitPrivacyMode();
@@ -156,7 +162,7 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
       const workspace = this.app.workspace;
       const blankLeaves = workspace.getLeavesOfType(BLANK_VIEW_TYPE);
       if (blankLeaves.length === 0) {
-        new Notice('Privacy Guard is not active.');
+        new Notice(this.strings.noticeNotActive);
         return;
       }
       const activeLeaf = workspace.getMostRecentLeaf();

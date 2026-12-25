@@ -4,6 +4,26 @@
  * `obsidian` typings from node_modules.
  */
 
+
+let mockLanguage = 'en';
+export const addedIcons = new Map<string, string>();
+
+export function setMockLanguage(language: string): void {
+  mockLanguage = language;
+}
+
+export function getLanguage(): string {
+  return mockLanguage;
+}
+
+export function addIcon(iconId: string, svgContent: string): void {
+  addedIcons.set(iconId, svgContent);
+}
+
+export function resetMockIcons(): void {
+  addedIcons.clear();
+}
+
 export class Notice {
   static messages: string[] = [];
 

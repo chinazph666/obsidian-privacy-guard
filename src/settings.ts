@@ -1,4 +1,5 @@
 import { PluginSettingTab, Setting, type App, type Plugin } from 'obsidian';
+import { getStrings } from './i18n';
 import {
   DEFAULT_SETTINGS,
   MAX_IDLE_TIMEOUT_SECONDS,
@@ -72,11 +73,13 @@ export class PrivacyGuardSettingTab extends PluginSettingTab {
 
   display(): void {
     const { containerEl } = this;
+    const strings = getStrings();
+    const t = strings.settings;
     containerEl.replaceChildren();
 
     new Setting(containerEl)
-      .setName('Enable Privacy Guard')
-      .setDesc('Automatically enter privacy mode after a period of inactivity.')
+      .setName(t.enableName)
+      .setDesc(t.enableDesc)
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.enabled).onChange(async (value) => {
           await this.host.updateSettings({ enabled: value });
@@ -84,9 +87,13 @@ export class PrivacyGuardSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Idle Timeout')
+      .setName(t.idleTimeoutName)
       .setDesc(
-        `Seconds of inactivity before privacy mode starts (${MIN_IDLE_TIMEOUT_SECONDS}-${MAX_IDLE_TIMEOUT_SECONDS}, default ${DEFAULT_SETTINGS.idleTimeoutSeconds}).`,
+        t.idleTimeoutDesc(
+          MIN_IDLE_TIMEOUT_SECONDS,
+          MAX_IDLE_TIMEOUT_SECONDS,
+          DEFAULT_SETTINGS.idleTimeoutSeconds,
+        ),
       )
       .addText((text) => {
         text.inputEl.type = 'number';
@@ -112,8 +119,8 @@ export class PrivacyGuardSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName('Hide Left Sidebar')
-      .setDesc('Collapse the left sidebar (file explorer) when privacy mode starts.')
+      .setName(t.hideLeftName)
+      .setDesc(t.hideLeftDesc)
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.hideLeftSidebar).onChange(async (value) => {
           await this.host.updateSettings({ hideLeftSidebar: value });
@@ -121,8 +128,8 @@ export class PrivacyGuardSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Hide Right Sidebar')
-      .setDesc('Collapse the right sidebar when privacy mode starts.')
+      .setName(t.hideRightName)
+      .setDesc(t.hideRightDesc)
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.hideRightSidebar).onChange(async (value) => {
           await this.host.updateSettings({ hideRightSidebar: value });
@@ -130,8 +137,8 @@ export class PrivacyGuardSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Hide Search Panel')
-      .setDesc('Close open search panes when privacy mode starts.')
+      .setName(t.hideSearchName)
+      .setDesc(t.hideSearchDesc)
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.hideSearchPanel).onChange(async (value) => {
           await this.host.updateSettings({ hideSearchPanel: value });
@@ -139,8 +146,8 @@ export class PrivacyGuardSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Restore Previous Tab')
-      .setDesc('Return to the tab that was active before privacy mode when exiting.')
+      .setName(t.restorePreviousName)
+      .setDesc(t.restorePreviousDesc)
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.restorePreviousTab).onChange(async (value) => {
           await this.host.updateSettings({ restorePreviousTab: value });
@@ -148,8 +155,8 @@ export class PrivacyGuardSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Close Blank Tab On Exit')
-      .setDesc('Close the blank privacy tab when leaving privacy mode. Turn off to keep it open.')
+      .setName(t.closeBlankName)
+      .setDesc(t.closeBlankDesc)
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.closeBlankTabOnExit).onChange(async (value) => {
           await this.host.updateSettings({ closeBlankTabOnExit: value });
@@ -157,8 +164,8 @@ export class PrivacyGuardSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Show Status Indicator')
-      .setDesc('Show Privacy Guard status in the status bar.')
+      .setName(t.showStatusName)
+      .setDesc(t.showStatusDesc)
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.showStatusIndicator).onChange(async (value) => {
           await this.host.updateSettings({ showStatusIndicator: value });

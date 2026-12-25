@@ -1,4 +1,6 @@
 import { ItemView, WorkspaceLeaf, type IconName } from 'obsidian';
+import { getStrings } from './i18n';
+import { PRIVACY_GUARD_ICON_ID } from './logo';
 import { BLANK_VIEW_TYPE } from './types';
 
 export type ExitRequestHandler = () => void | Promise<void>;
@@ -24,7 +26,7 @@ export class BlankView extends ItemView {
   }
 
   getIcon(): IconName {
-    return 'shield';
+    return PRIVACY_GUARD_ICON_ID;
   }
 
   async onOpen(): Promise<void> {
@@ -32,6 +34,7 @@ export class BlankView extends ItemView {
     contentEl.replaceChildren();
     contentEl.classList.add('privacy-guard-blank-view');
 
+    const strings = getStrings();
     const doc = contentEl.ownerDocument;
     const panel = doc.createElement('div');
     panel.className = 'privacy-guard-exit-panel';
@@ -39,8 +42,8 @@ export class BlankView extends ItemView {
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = 'privacy-guard-exit-button';
-    button.textContent = '退出隐私模式';
-    button.setAttribute('aria-label', '退出隐私模式');
+    button.textContent = strings.exitButton;
+    button.setAttribute('aria-label', strings.exitButtonAriaLabel);
     button.addEventListener('click', () => {
       void this.onExitRequested();
     });
