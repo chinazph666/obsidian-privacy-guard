@@ -1,0 +1,25 @@
+{
+  "name": "obsidian-privacy-guard",
+  "version": "1.0.0",
+  "description": "Automatically switch Obsidian to a blank tab and hide workspace panels after a period of inactivity.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -noEmit -skipLibCheck"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
+    "obsidian": "^1.16.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

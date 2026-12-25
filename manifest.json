@@ -1,0 +1,9 @@
+{
+  "id": "privacy-guard",
+  "name": "Privacy Guard",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Automatically opens a blank tab and hides sidebars and search after a period of inactivity to prevent accidental exposure of your notes.",
+  "author": "cowrie",
+  "isDesktopOnly": false
+}

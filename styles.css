@@ -1,0 +1,85 @@
+/*
+ * Hide workspace UI that could reveal note names or content while privacy mode
+ * is active. The left ribbon stays visible so the user can click the Privacy
+ * Guard icon (or use the command palette) to exit.
+ */
+
+/* Hide tab headers (note file names) everywhere. */
+body.privacy-guard-active .workspace-tab-header-container {
+  display: none !important;
+}
+
+/* Hide the header of the blank view itself. */
+body.privacy-guard-active .workspace-leaf-content[data-type="privacy-guard-blank"] .view-header {
+  display: none !important;
+}
+
+/* In the main area, hide every pane except the one holding the blank view. */
+body.privacy-guard-active .workspace-split.mod-root .workspace-leaf:not(:has(.privacy-guard-blank-view)),
+body.privacy-guard-active .workspace-split.mod-root .workspace-split:not(:has(.privacy-guard-blank-view)) {
+  display: none !important;
+}
+
+/* Hide other plugins' status bar items (word count, git branch, etc.). */
+body.privacy-guard-active .status-bar > :not(.privacy-guard-status) {
+  display: none !important;
+}
+
+/* Hide overlays that may still show note names or previews. */
+body.privacy-guard-active .modal-container,
+body.privacy-guard-active .popover,
+body.privacy-guard-active .menu,
+body.privacy-guard-active .notice-container,
+body.privacy-guard-active .tooltip {
+  display: none !important;
+}
+
+.privacy-guard-blank-view {
+  background-color: var(--background-primary);
+}
+
+.privacy-guard-blank-view {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+.privacy-guard-exit-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.privacy-guard-exit-button {
+  appearance: none;
+  cursor: pointer;
+  min-width: 220px;
+  padding: 14px 36px;
+  border: 1px solid var(--interactive-accent);
+  border-radius: 10px;
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-family: inherit;
+  font-size: 1.15em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  transition: background-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+}
+
+.privacy-guard-exit-button:hover {
+  background-color: var(--interactive-accent-hover);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+}
+
+.privacy-guard-exit-button:active {
+  transform: translateY(1px);
+}
+
+.privacy-guard-exit-button:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 3px;
+}

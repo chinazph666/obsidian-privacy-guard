@@ -1,0 +1,412 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import PrivacyGuardPlugin from '../src/main';
+import { BlankView } from '../src/blank-view';
+import {
+  BLANK_VIEW_TYPE,
+  DEFAULT_SETTINGS,
+  PRIVACY_UI_CLASS,
+  type PrivacyGuardSettings,
+} from '../src/types';
+import { Notice, Plugin as MockPlugin } from './mocks/obsidian';
+import { FakeWorkspace } from './helpers/fake-workspace';
+
+interface PluginInternals {
+  activityMonitor: {
+    isRunning(): boolean;
+    isPaused(): boolean;
+  };
+  privacyManager: {
+    isPrivacyMode: boolean;
+    shutdown(): Promise<void>;
+  };
+  workspaceManager: {
+    setPrivacyUiHidden(hidden: boolean): void;
+  };
+}
+
+function setup(initialData?: unknown, options: { layoutReady?: boolean } = {}) {
+  const workspace = new FakeWorkspace();
+  workspace.layoutReady = options.layoutReady ?? true;
+  const first = workspace.addRootLeaf('markdown', { file: 'secret.md' });
+  const second = workspace.addRootLeaf('markdown', { file: 'other.md' });
+  workspace.setActiveLeaf(first.asLeaf(), { focus: true });
+  const searchLeaf = workspace.addSidebarLeaf('search', { query: 'secret query' });
+
+  // Deliberately no vault, fileManager, metadataCache, or network in app.
+  const app = { workspace: workspace.asWorkspace() };
+  const plugin = new PrivacyGuardPlugin(app as never, {
+    id: 'privacy-guard',
+    name: 'Privacy Guard',
+    version: '1.0.0',
+    minAppVersion: '1.5.0',
+    description: 'test',
+    author: 'cowrie',
+  } as never);
+  const mockPlugin = plugin as unknown as MockPlugin;
+  const internals = plugin as unknown as PluginInternals;
+  if (initialData !== undefined) {
+    mockPlugin.setMockData(initialData);
+  }
+
+  return { workspace, first, second, searchLeaf, app, plugin, mockPlugin, internals };
+}
+
+async function flushAsync(): Promise<void> {
+  for (let i = 0; i < 10; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+async function advance(ms: number): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  await flushAsync();
+}
+
+describe('PrivacyGuardPlugin', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('registers the blank view, ribbon icon, exit command, settings tab, and status indicator on load', async () => {
+    const { workspace, plugin, mockPlugin, internals, app } = setup();
+
+    await plugin.onload();
+
+    expect(plugin.settings).toEqual(DEFAULT_SETTINGS);
+    expect('vault' in app).toBe(false);
+
+    const viewCreator = mockPlugin.views.get(BLANK_VIEW_TYPE);
+    expect(viewCreator).toBeTypeOf('function');
+    const view = viewCreator!({ app: workspace.app }) as BlankView;
+    expect(view).toBeInstanceOf(BlankView);
+    expect(view.getViewType()).toBe(BLANK_VIEW_TYPE);
+    expect(view.getDisplayText()).toBe('');
+
+    expect(mockPlugin.commands).toHaveLength(1);
+    expect(mockPlugin.commands[0]).toMatchObject({ id: 'exit-privacy-mode', name: 'Exit Privacy Mode' });
+
+    expect(mockPlugin.ribbonIcons).toHaveLength(1);
+    expect(mockPlugin.ribbonIcons[0]).toMatchObject({ icon: 'shield', title: 'Privacy Guard' });
+
+    expect(mockPlugin.settingTabs).toHaveLength(1);
+
+    const statusBar = mockPlugin.statusBarItems[0];
+    expect(statusBar.classList.contains('privacy-guard-status')).toBe(true);
+    expect(statusBar.textContent).toBe('Privacy Guard: monitoring');
+    expect(statusBar.style.display).toBe('');
+
+    expect(internals.activityMonitor.isRunning()).toBe(true);
+    expect(workspace.getListenerCount('active-leaf-change')).toBe(1);
+    expect(workspace.getListenerCount('file-open')).toBe(1);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+  });
+
+  it('starts monitoring only after the workspace layout is ready', async () => {
+    const { workspace, plugin, internals } = setup(undefined, { layoutReady: false });
+
+    await plugin.onload();
+    expect(internals.activityMonitor.isRunning()).toBe(false);
+
+    workspace.finishLayout();
+    expect(internals.activityMonitor.isRunning()).toBe(true);
+  });
+
+  it('normalizes persisted settings on load and applies the stored timeout', async () => {
+    const { workspace, first, plugin } = setup({
+      enabled: true,
+      idleTimeoutSeconds: 120,
+      hideLeftSidebar: false,
+      unknownLegacyField: 'ignored',
+    });
+
+    await plugin.onload();
+
+    expect(plugin.settings).toEqual({
+      ...DEFAULT_SETTINGS,
+      idleTimeoutSeconds: 120,
+      hideLeftSidebar: false,
+    });
+
+    await advance(119_000);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+
+    await advance(1000);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(true);
+    expect(workspace.activeLeaf?.viewType).toBe(BLANK_VIEW_TYPE);
+    expect(workspace.leftSplit.collapsed).toBe(false);
+    expect(workspace.rightSplit.collapsed).toBe(true);
+    expect(workspace.activeLeaf).not.toBe(first);
+  });
+
+  it('enters privacy mode after inactivity, exits via the ribbon icon, and resumes monitoring', async () => {
+    const { workspace, first, searchLeaf, plugin, mockPlugin } = setup();
+    await plugin.onload();
+
+    await advance(59_999);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+
+    await advance(1);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(true);
+    expect(workspace.activeLeaf?.viewType).toBe(BLANK_VIEW_TYPE);
+    expect(workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(1);
+    expect(workspace.leftSplit.collapsed).toBe(true);
+    expect(workspace.rightSplit.collapsed).toBe(true);
+    expect(searchLeaf.detached).toBe(true);
+
+    const statusBar = mockPlugin.statusBarItems[0];
+    expect(statusBar.textContent).toBe('Privacy Guard: protected');
+    expect(statusBar.classList.contains('privacy-guard-status-active')).toBe(true);
+
+    // Activity during privacy mode must not exit or reset protection.
+    document.dispatchEvent(new Event('mousemove'));
+    document.dispatchEvent(new Event('keydown'));
+    workspace.trigger('active-leaf-change', workspace.activeLeaf?.asLeaf() ?? null);
+    await advance(60_000);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(true);
+    expect(workspace.activeLeaf?.viewType).toBe(BLANK_VIEW_TYPE);
+
+    await mockPlugin.triggerRibbon();
+
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+    expect(workspace.activeLeaf).toBe(first);
+    expect(workspace.leftSplit.collapsed).toBe(false);
+    expect(workspace.rightSplit.collapsed).toBe(false);
+    expect(workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(0);
+    expect(statusBar.textContent).toBe('Privacy Guard: monitoring');
+    expect(statusBar.classList.contains('privacy-guard-status-active')).toBe(false);
+
+    await advance(60_000);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(true);
+    expect(workspace.activeLeaf?.viewType).toBe(BLANK_VIEW_TYPE);
+  });
+
+  it('supports manual entry through the ribbon and exit through the command palette', async () => {
+    const { workspace, first, plugin, mockPlugin } = setup();
+    await plugin.onload();
+
+    await mockPlugin.triggerRibbon();
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(true);
+    expect(workspace.activeLeaf?.viewType).toBe(BLANK_VIEW_TYPE);
+    expect(Notice.messages).toEqual([]);
+
+    await mockPlugin.triggerCommand('exit-privacy-mode');
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+    expect(workspace.activeLeaf).toBe(first);
+    expect(workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(0);
+    expect(Notice.messages).toEqual([]);
+
+    await mockPlugin.triggerCommand('exit-privacy-mode');
+    expect(Notice.messages).toEqual(['Privacy Guard is not active.']);
+  });
+
+  it('exits privacy mode when the centered exit button in the blank view is clicked', async () => {
+    const { workspace, first, plugin, mockPlugin, internals } = setup();
+    await plugin.onload();
+
+    await mockPlugin.triggerRibbon();
+    expect(internals.privacyManager.isPrivacyMode).toBe(true);
+    expect(workspace.activeLeaf?.viewType).toBe(BLANK_VIEW_TYPE);
+
+    const viewCreator = mockPlugin.views.get(BLANK_VIEW_TYPE)!;
+    const view = viewCreator({ app: workspace.app }) as BlankView;
+    await view.onOpen();
+    const button = view.contentEl.querySelector<HTMLButtonElement>('.privacy-guard-exit-button');
+    expect(button).not.toBeNull();
+    expect(button!.textContent).toBe('退出隐私模式');
+
+    button!.click();
+    await flushAsync();
+
+    expect(internals.privacyManager.isPrivacyMode).toBe(false);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+    expect(workspace.activeLeaf).toBe(first);
+    expect(workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(0);
+    expect(workspace.leftSplit.collapsed).toBe(false);
+    expect(workspace.rightSplit.collapsed).toBe(false);
+    expect(mockPlugin.statusBarItems[0].textContent).toBe('Privacy Guard: monitoring');
+  });
+
+  it('closes a leftover blank tab from its exit button outside an active privacy session', async () => {
+    const { workspace, first, plugin, mockPlugin } = setup();
+    await plugin.onload();
+
+    const leftoverBlank = workspace.addRootLeaf(BLANK_VIEW_TYPE);
+    expect(workspace.activeLeaf).toBe(leftoverBlank);
+
+    const viewCreator = mockPlugin.views.get(BLANK_VIEW_TYPE)!;
+    const view = viewCreator({ app: workspace.app }) as BlankView;
+    await view.onOpen();
+    view.contentEl.querySelector<HTMLButtonElement>('.privacy-guard-exit-button')!.click();
+    await flushAsync();
+
+    expect(workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(0);
+    expect(workspace.activeLeaf).toBe(first);
+    expect(workspace.activeLeaf?.viewType).toBe('markdown');
+    expect(Notice.messages).toEqual([]);
+  });
+
+  it('shows a notice when the exit button is clicked with no privacy mode or blank tab', async () => {
+    const { workspace, plugin, mockPlugin, internals } = setup();
+    await plugin.onload();
+    const viewCreator = mockPlugin.views.get(BLANK_VIEW_TYPE)!;
+    const view = viewCreator({ app: workspace.app }) as BlankView;
+    await view.onOpen();
+
+    view.contentEl.querySelector<HTMLButtonElement>('.privacy-guard-exit-button')!.click();
+    await flushAsync();
+
+    expect(internals.privacyManager.isPrivacyMode).toBe(false);
+    expect(workspace.activeLeaf).toBeTypeOf('object');
+    expect(Notice.messages).toEqual(['Privacy Guard is not active.']);
+  });
+
+  it('persists settings updates and stops monitoring, exiting privacy mode, when disabled', async () => {
+    const { workspace, first, plugin, mockPlugin, internals } = setup();
+    await plugin.onload();
+
+    await mockPlugin.triggerRibbon();
+    expect(internals.privacyManager.isPrivacyMode).toBe(true);
+
+    await plugin.updateSettings({ enabled: false });
+
+    expect(plugin.settings.enabled).toBe(false);
+    expect(mockPlugin.getMockData()).toMatchObject({ enabled: false });
+    expect(internals.activityMonitor.isRunning()).toBe(false);
+    expect(internals.privacyManager.isPrivacyMode).toBe(false);
+    expect(workspace.activeLeaf).toBe(first);
+    expect(workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(0);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+    expect(mockPlugin.statusBarItems[0].textContent).toBe('Privacy Guard: off');
+
+    await mockPlugin.triggerRibbon();
+    expect(Notice.messages).toEqual(['Privacy Guard is disabled in settings.']);
+    expect(internals.privacyManager.isPrivacyMode).toBe(false);
+
+    await advance(120_000);
+    expect(internals.privacyManager.isPrivacyMode).toBe(false);
+
+    await plugin.updateSettings({ enabled: true });
+    expect(internals.activityMonitor.isRunning()).toBe(true);
+    expect(mockPlugin.statusBarItems[0].textContent).toBe('Privacy Guard: monitoring');
+    expect(mockPlugin.getMockData()).toMatchObject({ enabled: true });
+
+    await advance(60_000);
+    expect(internals.privacyManager.isPrivacyMode).toBe(true);
+  });
+
+  it('does not start monitoring when loaded in a disabled state', async () => {
+    const { plugin, mockPlugin, internals } = setup({ enabled: false });
+    await plugin.onload();
+
+    expect(plugin.settings.enabled).toBe(false);
+    expect(internals.activityMonitor.isRunning()).toBe(false);
+    expect(mockPlugin.statusBarItems[0].textContent).toBe('Privacy Guard: off');
+
+    await mockPlugin.triggerRibbon();
+    expect(Notice.messages).toEqual(['Privacy Guard is disabled in settings.']);
+
+    await advance(120_000);
+    expect(internals.privacyManager.isPrivacyMode).toBe(false);
+  });
+
+  it('restarts the idle countdown with the new timeout when the setting changes', async () => {
+    const { plugin, mockPlugin, internals } = setup();
+    await plugin.onload();
+
+    await advance(50_000);
+    await plugin.updateSettings({ idleTimeoutSeconds: 5 });
+    expect(mockPlugin.getMockData()).toMatchObject({ idleTimeoutSeconds: 5 });
+
+    await advance(4999);
+    expect(internals.privacyManager.isPrivacyMode).toBe(false);
+
+    await advance(1);
+    expect(internals.privacyManager.isPrivacyMode).toBe(true);
+  });
+
+  it('shows and hides the status indicator according to the setting', async () => {
+    const { plugin, mockPlugin } = setup();
+    await plugin.onload();
+    const statusBar = mockPlugin.statusBarItems[0];
+
+    await plugin.updateSettings({ showStatusIndicator: false });
+    expect(statusBar.style.display).toBe('none');
+    expect(mockPlugin.getMockData()).toMatchObject({ showStatusIndicator: false });
+
+    await plugin.updateSettings({ showStatusIndicator: true });
+    expect(statusBar.style.display).toBe('');
+    expect(statusBar.textContent).toBe('Privacy Guard: monitoring');
+
+    await mockPlugin.triggerRibbon();
+    expect(statusBar.textContent).toBe('Privacy Guard: protected');
+    await mockPlugin.triggerRibbon();
+    expect(statusBar.textContent).toBe('Privacy Guard: monitoring');
+  });
+
+  it('keeps working after a simulated restart with persisted settings', async () => {
+    const firstRun = setup();
+    await firstRun.plugin.onload();
+    await firstRun.plugin.updateSettings({
+      idleTimeoutSeconds: 30,
+      hideRightSidebar: false,
+      closeBlankTabOnExit: false,
+    });
+    const persisted = firstRun.mockPlugin.getMockData();
+    expect(persisted).toMatchObject({
+      idleTimeoutSeconds: 30,
+      hideRightSidebar: false,
+      closeBlankTabOnExit: false,
+    });
+
+    const secondRun = setup(persisted);
+    await secondRun.plugin.onload();
+    const expected: PrivacyGuardSettings = {
+      ...DEFAULT_SETTINGS,
+      idleTimeoutSeconds: 30,
+      hideRightSidebar: false,
+      closeBlankTabOnExit: false,
+    };
+    expect(secondRun.plugin.settings).toEqual(expected);
+
+    await advance(29_999);
+    expect(secondRun.internals.privacyManager.isPrivacyMode).toBe(false);
+    await advance(1);
+    expect(secondRun.internals.privacyManager.isPrivacyMode).toBe(true);
+    expect(secondRun.workspace.leftSplit.collapsed).toBe(true);
+    expect(secondRun.workspace.rightSplit.collapsed).toBe(false);
+
+    await secondRun.mockPlugin.triggerCommand('exit-privacy-mode');
+    expect(secondRun.internals.privacyManager.isPrivacyMode).toBe(false);
+    expect(secondRun.workspace.activeLeaf).toBe(secondRun.first);
+    expect(secondRun.workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(1);
+  });
+
+  it('cleans up timers, listeners, blank tabs, and workspace state on unload', async () => {
+    const { workspace, first, plugin, mockPlugin, internals } = setup();
+    await plugin.onload();
+    await mockPlugin.triggerRibbon();
+    const statusBar = mockPlugin.statusBarItems[0];
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(true);
+    expect(statusBar.isConnected).toBe(true);
+
+    mockPlugin.onunload();
+    await advance(0);
+
+    expect(internals.activityMonitor.isRunning()).toBe(false);
+    expect(internals.privacyManager.isPrivacyMode).toBe(false);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+    expect(workspace.activeLeaf).toBe(first);
+    expect(workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(0);
+    expect(workspace.getListenerCount('active-leaf-change')).toBe(0);
+    expect(workspace.getListenerCount('file-open')).toBe(0);
+    expect(statusBar.isConnected).toBe(false);
+
+    await advance(120_000);
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+  });
+});
