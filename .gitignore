@@ -1,5 +1,7 @@
 node_modules/
+zzzdocs
 .DS_Store
 data.json
 *.log
 coverage/
+AGENTS.md
