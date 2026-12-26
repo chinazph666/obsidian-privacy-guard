@@ -4,4 +4,4 @@ zzzdocs
 data.json
 *.log
 coverage/
-AGENTS.md
+AGENTS*.md
