@@ -22,10 +22,10 @@ An Obsidian plugin that switches to a real blank tab, collapses both sidebars an
 - Enters privacy mode after 60 seconds of inactivity by default (timeout is configurable).
 - Opens and activates a dedicated blank tab in privacy mode (custom view type `privacy-guard-blank`, not bound to any Markdown file, showing no file name or note content).
 - Shows a prominent **Exit Privacy Mode** button in the center of the blank tab with a large SVG shield icon and the current vault name, so you can restore your previous workspace and tell which vault is protected.
-- Collapses the left sidebar (file explorer) and right sidebar, and closes the search panel.
+- Collapses the left sidebar (file explorer) and right sidebar, and closes search panes (recording where each was open).
 - Uses CSS to hide the tab header, other split panes, other status bar items, popups / modals / notifications and similar elements that could leak information.
 - Once privacy mode is active, mouse or keyboard activity does not exit it; you must exit manually, which prevents accidental re-exposure.
-- On exit, restores the active tab and sidebar state from before privacy mode; if the previous active tab was the search panel (which was closed), it is reopened with its previous state.
+- On exit, rollback, or the next launch after Obsidian was closed during privacy mode, restores closed search panes with their previous query and original sidebar, and restores the active tab and sidebar state from before privacy mode without creating duplicate search tabs.
 - Available from both the ribbon icon and the command palette.
 - Does not access the vault file system, read or modify any note file, or make network requests.
 - UI supports English and Chinese: follows the Obsidian language setting (`zh*` uses Chinese, otherwise English), covering settings, ribbon tooltip, command name, status bar, notices and the exit button.
@@ -68,12 +68,12 @@ Download `main.js`, `manifest.json` and `styles.css` from the latest release and
 | Idle Timeout / 空闲超时 | `60` seconds | Inactivity timeout, range 1–86400 seconds |
 | Hide Left Sidebar / 隐藏左侧边栏 | `true` | Collapse the left sidebar when entering privacy mode |
 | Hide Right Sidebar / 隐藏右侧边栏 | `true` | Collapse the right sidebar when entering privacy mode |
-| Hide Search Panel / 隐藏搜索面板 | `true` | Close the search panel (`search` view) when entering privacy mode |
+| Hide Search Panel / 隐藏搜索面板 | `true` | Close open search panes when entering privacy mode; they are restored with their previous state on exit or the next launch |
 | Restore Previous Tab / 恢复之前的标签页 | `true` | Restore the active tab from before privacy mode on exit |
 | Close Blank Tab On Exit / 退出时关闭空白标签页 | `true` | Close the blank tab on exit; when off, the blank tab is kept and reused next time |
 | Show Status Indicator / 显示状态栏指示器 | `true` | Show the Privacy Guard status in the status bar |
 
-Settings are stored in the plugin's own `data.json` (managed by Obsidian `loadData` / `saveData`) and restored automatically after restarting Obsidian.
+Settings are stored in the plugin's own `data.json` (managed by Obsidian `loadData` / `saveData`) and restored automatically after restarting Obsidian. While privacy mode is active, the same file also holds an internal `pendingSearchRestore` field so closed search panes can be restored after a restart; it is cleared once restoration completes.
 
 ## How it works
 
@@ -156,7 +156,7 @@ tests/
 
 - Idle timing: no early trigger, timeout trigger, DOM / workspace events reset the timer, high-frequency event throttling, pause/resume, stop cleans up listeners, restart, dynamic timeout.
 - Blank view: separate view type, no title, renders the centered SVG exit button with the vault name, contains no sensitive content, click triggers exit callback, cleans content on close.
-- Workspace management: snapshot and restore, blank tab create/reuse/close, sidebars collapsed and restored per settings, search panel closed, original tab rebuilt from ViewState if it was closed.
+- Workspace management: snapshot and restore, blank tab create/reuse/close, sidebars collapsed and restored per settings, search panes recorded and restored to their original sidebar/main container with their query, no duplicate search tabs, original tab rebuilt from ViewState if it was closed.
 - Privacy coordination: auto and manual enter, exit, idempotent when already active, activity in privacy mode does not exit, rollback on failure, concurrent enter/exit, cleanup on unload.
 - i18n: English and Chinese key sets match and are non-empty; language detection uses Obsidian's `getLanguage()`.
 - Plugin integration: default and persisted settings loading, headless icon registration, ribbon / command palette, English and Chinese UI, disable and enable, status bar indicator, timeout change, simulated restart, unload cleanup; test `app.vault` only exposes `getName()`, verifying the plugin never touches vault files.

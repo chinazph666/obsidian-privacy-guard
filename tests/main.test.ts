@@ -25,13 +25,19 @@ interface PluginInternals {
   };
 }
 
-function setup(initialData?: unknown, options: { layoutReady?: boolean } = {}) {
+function setup(
+  initialData?: unknown,
+  options: { layoutReady?: boolean; withSearch?: boolean } = {},
+) {
   const workspace = new FakeWorkspace();
   workspace.layoutReady = options.layoutReady ?? true;
   const first = workspace.addRootLeaf('markdown', { file: 'secret.md' });
   const second = workspace.addRootLeaf('markdown', { file: 'other.md' });
   workspace.setActiveLeaf(first.asLeaf(), { focus: true });
-  const searchLeaf = workspace.addSidebarLeaf('search', { query: 'secret query' });
+  const searchLeaf =
+    options.withSearch === false
+      ? null
+      : workspace.addSidebarLeaf('search', { query: 'secret query' });
 
   // Deliberately no fileManager, metadataCache, vault file access, or network.
   const app = { workspace: workspace.asWorkspace(), vault: { getName: () => 'Test Vault' } };
@@ -160,7 +166,7 @@ describe('PrivacyGuardPlugin', () => {
     expect(workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(1);
     expect(workspace.leftSplit.collapsed).toBe(true);
     expect(workspace.rightSplit.collapsed).toBe(true);
-    expect(searchLeaf.detached).toBe(true);
+    expect(searchLeaf?.detached).toBe(true);
 
     const statusBar = mockPlugin.statusBarItems[0];
     expect(statusBar.textContent).toBe('Privacy Guard: protected');
@@ -183,6 +189,10 @@ describe('PrivacyGuardPlugin', () => {
     expect(workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(0);
     expect(statusBar.textContent).toBe('Privacy Guard: monitoring');
     expect(statusBar.classList.contains('privacy-guard-status-active')).toBe(false);
+    expect(workspace.getLeavesOfType('search')).toHaveLength(1);
+    expect(
+      workspace.findFakeLeaf(workspace.getLeavesOfType('search')[0])?.state,
+    ).toEqual({ query: 'secret query' });
 
     await advance(60_000);
     expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(true);
@@ -429,6 +439,104 @@ describe('PrivacyGuardPlugin', () => {
     expect(secondRun.internals.privacyManager.isPrivacyMode).toBe(false);
     expect(secondRun.workspace.activeLeaf).toBe(secondRun.first);
     expect(secondRun.workspace.getLeavesOfType(BLANK_VIEW_TYPE)).toHaveLength(1);
+  });
+
+  it('keeps persisted settings while pending search restores still exist', async () => {
+    const { plugin, mockPlugin } = setup();
+    await plugin.onload();
+    await mockPlugin.triggerRibbon();
+
+    expect(mockPlugin.getMockData()).toMatchObject({
+      pendingSearchRestore: [
+        { side: 'left', viewState: { type: 'search', state: { query: 'secret query' } } },
+      ],
+    });
+
+    await plugin.updateSettings({ idleTimeoutSeconds: 30 });
+    expect(mockPlugin.getMockData()).toMatchObject({
+      idleTimeoutSeconds: 30,
+      pendingSearchRestore: [
+        { side: 'left', viewState: { type: 'search', state: { query: 'secret query' } } },
+      ],
+    });
+
+    await mockPlugin.triggerRibbon();
+    expect(mockPlugin.getMockData()).not.toHaveProperty('pendingSearchRestore');
+    expect(mockPlugin.getMockData()).toMatchObject({ idleTimeoutSeconds: 30 });
+  });
+
+  it('restores pending search panels on startup and clears the persisted snapshot', async () => {
+    const initialData = {
+      ...DEFAULT_SETTINGS,
+      pendingSearchRestore: [
+        { side: 'left', viewState: { type: 'search', state: { query: 'saved query' } } },
+      ],
+    };
+    const { workspace, first, plugin, mockPlugin, internals } = setup(initialData, {
+      withSearch: false,
+    });
+
+    await plugin.onload();
+    await flushAsync();
+
+    expect(workspace.getLeftLeafCalls).toEqual([false]);
+    const searches = workspace.getLeavesOfType('search');
+    expect(searches).toHaveLength(1);
+    const restored = workspace.findFakeLeaf(searches[0])!;
+    expect(restored.side).toBe('left');
+    expect(restored.state).toEqual({ query: 'saved query' });
+    expect(restored.setViewStateCalls[0]?.active).toBe(false);
+    expect(workspace.activeLeaf).toBe(first);
+    expect(restored.revealCount).toBe(0);
+    expect(mockPlugin.getMockData()).not.toHaveProperty('pendingSearchRestore');
+    expect(internals.activityMonitor.isRunning()).toBe(true);
+  });
+
+  it('ignores malformed pending search entries and restores valid ones', async () => {
+    const initialData = {
+      ...DEFAULT_SETTINGS,
+      pendingSearchRestore: [
+        null,
+        { side: 'top', viewState: { type: 'search', state: { query: 'bad side' } } },
+        { side: 'main', viewState: { type: 'markdown', state: { file: 'x.md' } } },
+        { side: 'right', viewState: { type: 'search', state: { query: 'kept' } } },
+      ],
+    };
+    const { workspace, plugin } = setup(initialData, { withSearch: false });
+
+    await plugin.onload();
+    await flushAsync();
+
+    expect(workspace.getLeftLeafCalls).toEqual([]);
+    expect(workspace.getRightLeafCalls).toEqual([false]);
+    expect(workspace.getLeafCalls).toEqual([]);
+    const searches = workspace.getLeavesOfType('search');
+    expect(searches).toHaveLength(1);
+    expect(workspace.findFakeLeaf(searches[0])?.side).toBe('right');
+    expect(workspace.findFakeLeaf(searches[0])?.state).toEqual({ query: 'kept' });
+  });
+
+  it('restores search panels after a restart during privacy mode', async () => {
+    const firstRun = setup();
+    await firstRun.plugin.onload();
+    await firstRun.mockPlugin.triggerRibbon();
+    expect(firstRun.searchLeaf?.detached).toBe(true);
+
+    const persisted = firstRun.mockPlugin.getMockData();
+    const secondRun = setup(persisted, { withSearch: false });
+    await secondRun.plugin.onload();
+    await flushAsync();
+
+    expect(secondRun.workspace.getLeftLeafCalls).toEqual([false]);
+    const searches = secondRun.workspace.getLeavesOfType('search');
+    expect(searches).toHaveLength(1);
+    const restored = secondRun.workspace.findFakeLeaf(searches[0])!;
+    expect(restored.side).toBe('left');
+    expect(restored.state).toEqual({ query: 'secret query' });
+    expect(restored.setViewStateCalls[0]?.active).toBe(false);
+    expect(secondRun.workspace.activeLeaf).toBe(secondRun.first);
+    expect(secondRun.mockPlugin.getMockData()).not.toHaveProperty('pendingSearchRestore');
+    expect(secondRun.internals.activityMonitor.isRunning()).toBe(true);
   });
 
   it('cleans up timers, listeners, blank tabs, and workspace state on unload', async () => {

@@ -125,6 +125,7 @@ describe('WorkspaceManager', () => {
       previousViewState: null,
       leftCollapsed: false,
       rightCollapsed: true,
+      closedSearches: [],
     };
 
     manager.restoreSidebars(snapshot);
@@ -139,6 +140,7 @@ describe('WorkspaceManager', () => {
       previousViewState: null,
       leftCollapsed: null,
       rightCollapsed: null,
+      closedSearches: [],
     };
     workspace.leftSplit.collapsed = true;
     workspace.rightSplit.collapsed = false;
@@ -158,6 +160,7 @@ describe('WorkspaceManager', () => {
       previousViewState: null,
       leftCollapsed: true,
       rightCollapsed: false,
+      closedSearches: [],
     });
 
     expect(workspace.leftSplit.collapseCalls).toBe(0);
@@ -166,16 +169,32 @@ describe('WorkspaceManager', () => {
     expect(workspace.rightSplit.expandCalls).toBe(0);
   });
 
-  it('closes every search leaf and leaves other views alone', () => {
+  it('records and closes every search leaf with its container and view state', () => {
     const workspace = new FakeWorkspace();
     const note = workspace.addRootLeaf('markdown');
-    const sidebarSearch = workspace.addSidebarLeaf('search', { query: 'secret' });
+    const leftSearch = workspace.addLeftSidebarLeaf('search', { query: 'left secret' });
+    const rightSearch = workspace.addRightSidebarLeaf('search', { query: 'right secret' });
     const mainSearch = workspace.addRootLeaf('search', { query: 'other' });
     const manager = createManager(workspace);
 
-    manager.closeSearchPanel();
+    const closed = manager.closeSearchPanels();
 
-    expect(sidebarSearch.detached).toBe(true);
+    expect(closed).toHaveLength(3);
+    expect(closed[0]).toMatchObject({
+      side: 'left',
+      viewState: { type: 'search', state: { query: 'left secret' } },
+    });
+    expect(closed[0].leaf).toBe(leftSearch.asLeaf());
+    expect(closed[1]).toMatchObject({
+      side: 'right',
+      viewState: { type: 'search', state: { query: 'right secret' } },
+    });
+    expect(closed[2]).toMatchObject({
+      side: 'main',
+      viewState: { type: 'search', state: { query: 'other' } },
+    });
+    expect(leftSearch.detached).toBe(true);
+    expect(rightSearch.detached).toBe(true);
     expect(mainSearch.detached).toBe(true);
     expect(note.detached).toBe(false);
     expect(workspace.getLeavesOfType('search')).toEqual([]);
@@ -267,6 +286,7 @@ describe('WorkspaceManager', () => {
       previousViewState: note.getViewState(),
       leftCollapsed: null,
       rightCollapsed: null,
+      closedSearches: [],
     };
 
     await manager.restorePreviousLeaf(snapshot);
@@ -288,6 +308,7 @@ describe('WorkspaceManager', () => {
       previousViewState: { type: 'search', state: { query: 'secret' } },
       leftCollapsed: null,
       rightCollapsed: null,
+      closedSearches: [],
     };
     search.detach();
 
@@ -313,6 +334,7 @@ describe('WorkspaceManager', () => {
       previousViewState: note.getViewState(),
       leftCollapsed: null,
       rightCollapsed: null,
+      closedSearches: [],
     };
     vi.spyOn(workspace, 'revealLeaf').mockRejectedValueOnce(new Error('reveal failed'));
 
@@ -338,9 +360,128 @@ describe('WorkspaceManager', () => {
       previousViewState: null,
       leftCollapsed: null,
       rightCollapsed: null,
+      closedSearches: [],
     });
 
     expect(workspace.getLeafCalls).toEqual([]);
     expect(workspace.activeLeaf).toBe(blankLeaf);
+  });
+
+  it('restores closed search panels into their original containers without activating them', async () => {
+    const workspace = new FakeWorkspace();
+    const note = workspace.addRootLeaf('markdown', { file: 'note.md' });
+    workspace.addLeftSidebarLeaf('search', { query: 'left query' });
+    workspace.addRightSidebarLeaf('search', { query: 'right query' });
+    workspace.addRootLeaf('search', { query: 'main query' });
+    workspace.setActiveLeaf(note.asLeaf(), { focus: true });
+    const manager = createManager(workspace);
+
+    const closed = manager.closeSearchPanels();
+    const result = await manager.restoreSearchPanels(closed, { activate: false });
+
+    expect(result.failed).toEqual([]);
+    expect(result.restored).toHaveLength(3);
+    expect(workspace.getLeftLeafCalls).toEqual([false]);
+    expect(workspace.getRightLeafCalls).toEqual([false]);
+    expect(workspace.getLeafCalls).toEqual(['tab']);
+
+    const searches = workspace
+      .getLeavesOfType('search')
+      .map((leaf) => workspace.findFakeLeaf(leaf)!);
+    expect(searches).toHaveLength(3);
+    const bySide = new Map(searches.map((leaf) => [leaf.side, leaf]));
+    expect(bySide.get('left')?.state).toEqual({ query: 'left query' });
+    expect(bySide.get('right')?.state).toEqual({ query: 'right query' });
+    expect(bySide.get('main')?.state).toEqual({ query: 'main query' });
+    for (const leaf of searches) {
+      expect(leaf.setViewStateCalls[0]?.active).toBe(false);
+      expect(leaf.revealCount).toBe(0);
+    }
+    expect(workspace.activeLeaf).toBe(note);
+  });
+
+  it('reuses existing search leaves instead of creating duplicates', async () => {
+    const workspace = new FakeWorkspace();
+    const leftSearch = workspace.addLeftSidebarLeaf('search', { query: 'old query' });
+    const rightSearch = workspace.addRightSidebarLeaf('search', { query: 'same query' });
+    const manager = createManager(workspace);
+
+    const result = await manager.restoreSearchPanels([
+      { side: 'left', viewState: { type: 'search', state: { query: 'saved query' } } },
+      { side: 'right', viewState: { type: 'search', state: { query: 'same query' } } },
+    ]);
+
+    expect(result.failed).toEqual([]);
+    expect(result.restored[0].leaf).toBe(leftSearch.asLeaf());
+    expect(result.restored[1].leaf).toBe(rightSearch.asLeaf());
+    expect(leftSearch.state).toEqual({ query: 'saved query' });
+    expect(leftSearch.setViewStateCalls).toEqual([
+      { type: 'search', state: { query: 'saved query' }, active: false },
+    ]);
+    expect(rightSearch.setViewStateCalls).toEqual([]);
+    expect(workspace.getLeftLeafCalls).toEqual([]);
+    expect(workspace.getRightLeafCalls).toEqual([]);
+    expect(workspace.getLeavesOfType('search')).toHaveLength(2);
+  });
+
+  it('does not duplicate a sidebar search when restoring repeatedly', async () => {
+    const workspace = new FakeWorkspace();
+    const manager = createManager(workspace);
+    const snaps = [
+      { side: 'left' as const, viewState: { type: 'search', state: { query: 'saved' } } },
+    ];
+
+    const first = await manager.restoreSearchPanels(snaps);
+    const second = await manager.restoreSearchPanels(snaps);
+
+    expect(second.restored[0].leaf).toBe(first.restored[0].leaf);
+    expect(workspace.getLeftLeafCalls).toEqual([false]);
+    expect(workspace.getLeavesOfType('search')).toHaveLength(1);
+  });
+
+  it('reports snapshots that cannot be restored when the sidebar leaf is unavailable', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const workspace = new FakeWorkspace();
+    vi.spyOn(workspace, 'getLeftLeaf').mockReturnValue(null);
+    const manager = createManager(workspace);
+    const snapshot = [
+      { side: 'left' as const, viewState: { type: 'search', state: { query: 'lost' } } },
+    ];
+
+    const result = await manager.restoreSearchPanels(snapshot);
+
+    expect(result.restored).toEqual([]);
+    expect(result.failed).toEqual(snapshot);
+    expect(errorSpy).toHaveBeenCalled();
+    expect(workspace.getLeavesOfType('search')).toEqual([]);
+  });
+
+  it('focuses the restored search pane instead of creating a main-area duplicate', async () => {
+    const workspace = new FakeWorkspace();
+    workspace.addRootLeaf('markdown', { file: 'note.md' });
+    const leftSearch = workspace.addLeftSidebarLeaf('search', { query: 'secret' });
+    const blank = workspace.addRootLeaf(BLANK_VIEW_TYPE);
+    workspace.setActiveLeaf(blank.asLeaf(), { focus: true });
+    const manager = createManager(workspace);
+    const closed = manager.closeSearchPanels();
+    const snapshot: WorkspaceSnapshot = {
+      previousLeaf: leftSearch.asLeaf(),
+      previousViewState: { type: 'search', state: { query: 'secret' } },
+      leftCollapsed: null,
+      rightCollapsed: null,
+      closedSearches: closed,
+    };
+
+    const restored = await manager.restoreSearchPanels(closed, { activate: false });
+    await manager.restorePreviousLeaf(snapshot, restored.restored);
+
+    expect(workspace.getLeafCalls).toEqual([]);
+    expect(workspace.activeLeaf?.viewType).toBe('search');
+    const active = workspace.findFakeLeaf(workspace.activeLeaf!.asLeaf())!;
+    expect(active.side).toBe('left');
+    expect(active.state).toEqual({ query: 'secret' });
+    expect(active.revealCount).toBe(1);
+    expect(workspace.setActiveLeafCalls[workspace.setActiveLeafCalls.length - 1]?.params).toEqual({ focus: true });
+    expect(workspace.getLeavesOfType('search')).toHaveLength(1);
   });
 });

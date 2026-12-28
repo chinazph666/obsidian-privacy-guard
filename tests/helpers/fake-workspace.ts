@@ -1,4 +1,5 @@
 import type { EventRef, Workspace, WorkspaceLeaf } from 'obsidian';
+import type { SearchSide } from '../../src/types';
 
 export class FakeSidedock {
   collapsed = false;
@@ -23,12 +24,14 @@ export class FakeSidedock {
 export interface FakeLeafOptions {
   viewType: string;
   state?: Record<string, unknown>;
-  inRoot: boolean;
+  side?: SearchSide;
 }
 
 export class FakeLeaf {
   viewType: string;
   state: Record<string, unknown>;
+  side: SearchSide;
+  parent: { parent?: unknown };
   detached = false;
   revealCount = 0;
   setViewStateCalls: Array<{ type: string; state?: Record<string, unknown>; active?: boolean }> = [];
@@ -42,12 +45,22 @@ export class FakeLeaf {
   ) {
     this.viewType = options.viewType;
     this.state = options.state ? { ...options.state } : {};
-    this.inRoot = options.inRoot;
+    this.side = options.side ?? 'main';
+    this.parent = {
+      parent:
+        this.side === 'left'
+          ? workspace.leftSplit
+          : this.side === 'right'
+            ? workspace.rightSplit
+            : workspace.rootSplit,
+    };
     this.app = workspace.app;
     this.view = { getViewType: () => this.viewType };
   }
 
-  readonly inRoot: boolean;
+  get inRoot(): boolean {
+    return this.side === 'main';
+  }
 
   getViewState(): { type: string; state: Record<string, unknown> } {
     return { type: this.viewType, state: { ...this.state } };
@@ -90,30 +103,57 @@ export class FakeWorkspace {
   rootSplit = {} as unknown;
   app: unknown = { workspace: this };
   getLeafCalls: Array<string | boolean | undefined> = [];
+  getLeftLeafCalls: Array<boolean> = [];
+  getRightLeafCalls: Array<boolean> = [];
   setActiveLeafCalls: Array<{ leaf: FakeLeaf; params: { focus?: boolean } | boolean | undefined }> = [];
   listeners = new Map<string, Set<ListenerEntry>>();
   emittedEvents: Array<{ name: string; args: unknown[] }> = [];
   private nextLeafId = 1;
 
   addRootLeaf(viewType: string, state?: Record<string, unknown>): FakeLeaf {
-    const leaf = new FakeLeaf(this, `leaf-${this.nextLeafId++}`, { viewType, state, inRoot: true });
+    const leaf = new FakeLeaf(this, `leaf-${this.nextLeafId++}`, { viewType, state, side: 'main' });
     this.leaves.push(leaf);
     this.activeLeaf = leaf;
     this.mostRecentRootLeaf = leaf;
     return leaf;
   }
 
-  addSidebarLeaf(viewType: string, state?: Record<string, unknown>): FakeLeaf {
-    const leaf = new FakeLeaf(this, `leaf-${this.nextLeafId++}`, { viewType, state, inRoot: false });
+  addSidebarLeaf(
+    viewType: string,
+    state?: Record<string, unknown>,
+    side: 'left' | 'right' = 'left',
+  ): FakeLeaf {
+    const leaf = new FakeLeaf(this, `leaf-${this.nextLeafId++}`, { viewType, state, side });
     this.leaves.push(leaf);
     return leaf;
   }
 
+  addLeftSidebarLeaf(viewType: string, state?: Record<string, unknown>): FakeLeaf {
+    return this.addSidebarLeaf(viewType, state, 'left');
+  }
+
+  addRightSidebarLeaf(viewType: string, state?: Record<string, unknown>): FakeLeaf {
+    return this.addSidebarLeaf(viewType, state, 'right');
+  }
+
   getLeaf(newLeaf?: string | boolean): WorkspaceLeaf {
     this.getLeafCalls.push(newLeaf);
-    const leaf = new FakeLeaf(this, `leaf-${this.nextLeafId++}`, { viewType: 'empty', inRoot: true });
+    const leaf = new FakeLeaf(this, `leaf-${this.nextLeafId++}`, {
+      viewType: 'empty',
+      side: 'main',
+    });
     this.leaves.push(leaf);
     return leaf.asLeaf();
+  }
+
+  getLeftLeaf(split: boolean): WorkspaceLeaf | null {
+    this.getLeftLeafCalls.push(split);
+    return this.addLeftSidebarLeaf('empty').asLeaf();
+  }
+
+  getRightLeaf(split: boolean): WorkspaceLeaf | null {
+    this.getRightLeafCalls.push(split);
+    return this.addRightSidebarLeaf('empty').asLeaf();
   }
 
   getMostRecentLeaf(_root?: unknown): WorkspaceLeaf | null {

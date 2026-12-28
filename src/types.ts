@@ -3,6 +3,9 @@ import type { ViewState, WorkspaceLeaf } from 'obsidian';
 /** Custom view type used for the blank privacy tab. */
 export const BLANK_VIEW_TYPE = 'privacy-guard-blank';
 
+/** Built-in view type used by Obsidian's core search plugin. */
+export const SEARCH_VIEW_TYPE = 'search';
+
 /** Body class applied while privacy mode is active; used by styles.css. */
 export const PRIVACY_UI_CLASS = 'privacy-guard-active';
 
@@ -37,6 +40,16 @@ export const DEFAULT_SETTINGS: PrivacyGuardSettings = {
   showStatusIndicator: true,
 };
 
+/** Container a closed search pane originally lived in. */
+export type SearchSide = 'left' | 'right' | 'main';
+
+export interface ClosedSearchSnapshot {
+  side: SearchSide;
+  viewState: ViewState;
+  /** Original leaf when still in the same session; never persisted. */
+  leaf?: WorkspaceLeaf;
+}
+
 export interface WorkspaceSnapshot {
   /** Active main-area leaf before privacy mode, or null if none/blank. */
   previousLeaf: WorkspaceLeaf | null;
@@ -46,4 +59,6 @@ export interface WorkspaceSnapshot {
   leftCollapsed: boolean | null;
   /** Right sidebar collapsed state before privacy mode, or null if untouched. */
   rightCollapsed: boolean | null;
+  /** Search panes closed when entering privacy mode. */
+  closedSearches: ClosedSearchSnapshot[];
 }

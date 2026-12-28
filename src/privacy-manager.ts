@@ -1,6 +1,7 @@
 import type { ActivityMonitor } from './activity-monitor';
-import type { WorkspaceManager } from './workspace-manager';
-import type { PrivacyGuardSettings, WorkspaceSnapshot } from './types';
+import { toPersistedSearchSnapshots } from './search-snapshots';
+import type { RestoredSearchLeaf, WorkspaceManager } from './workspace-manager';
+import type { ClosedSearchSnapshot, PrivacyGuardSettings, WorkspaceSnapshot } from './types';
 
 export interface PrivacyManagerOptions {
   workspaceManager: WorkspaceManager;
@@ -8,6 +9,11 @@ export interface PrivacyManagerOptions {
   getSettings: () => PrivacyGuardSettings;
   /** Called after privacy mode becomes active or inactive. */
   onStateChange?: (active: boolean) => void;
+  /**
+   * Persist closed search pane snapshots while privacy mode is active so they
+   * survive a restart. Called with an empty list once restoration succeeds.
+   */
+  onPendingSearchesChange?: (searches: ClosedSearchSnapshot[]) => void | Promise<void>;
 }
 
 /**
@@ -22,6 +28,9 @@ export class PrivacyManager {
   private readonly activityMonitor: ActivityMonitor;
   private readonly getSettings: () => PrivacyGuardSettings;
   private readonly onStateChange?: (active: boolean) => void;
+  private readonly onPendingSearchesChange?: (
+    searches: ClosedSearchSnapshot[],
+  ) => void | Promise<void>;
 
   private active = false;
   private snapshot: WorkspaceSnapshot | null = null;
@@ -33,6 +42,7 @@ export class PrivacyManager {
     this.activityMonitor = options.activityMonitor;
     this.getSettings = options.getSettings;
     this.onStateChange = options.onStateChange;
+    this.onPendingSearchesChange = options.onPendingSearchesChange;
   }
 
   get isPrivacyMode(): boolean {
@@ -114,7 +124,10 @@ export class PrivacyManager {
         collapseAttempted = true;
       }
       if (settings.hideSearchPanel) {
-        this.workspaceManager.closeSearchPanel();
+        snapshot.closedSearches = this.workspaceManager.closeSearchPanels();
+        if (snapshot.closedSearches.length > 0) {
+          await this.savePendingSearches(snapshot.closedSearches);
+        }
       }
 
       this.workspaceManager.setPrivacyUiHidden(true);
@@ -132,19 +145,32 @@ export class PrivacyManager {
 
   private async rollbackEnter(snapshot: WorkspaceSnapshot | null, collapseAttempted: boolean): Promise<void> {
     if (snapshot) {
+      let restoredSearches: RestoredSearchLeaf[] = [];
+      if (snapshot.closedSearches.length > 0) {
+        try {
+          const result = await this.workspaceManager.restoreSearchPanels(
+            snapshot.closedSearches,
+            { activate: false },
+          );
+          restoredSearches = result.restored;
+          await this.savePendingSearches(result.failed);
+        } catch (error) {
+          console.error('Privacy Guard: failed to restore search panes during rollback', error);
+        }
+      }
+      try {
+        if (snapshot.previousLeaf || snapshot.previousViewState) {
+          await this.workspaceManager.restorePreviousLeaf(snapshot, restoredSearches);
+        }
+      } catch (error) {
+        console.error('Privacy Guard: failed to restore previous tab during rollback', error);
+      }
       try {
         if (collapseAttempted) {
           this.workspaceManager.restoreSidebars(snapshot);
         }
       } catch (error) {
         console.error('Privacy Guard: failed to roll back sidebar state', error);
-      }
-      try {
-        if (snapshot.previousLeaf || snapshot.previousViewState) {
-          await this.workspaceManager.restorePreviousLeaf(snapshot);
-        }
-      } catch (error) {
-        console.error('Privacy Guard: failed to restore previous tab during rollback', error);
       }
     }
     try {
@@ -173,10 +199,24 @@ export class PrivacyManager {
 
     const snapshot = this.snapshot;
     const settings = this.getSettings();
+    let restoredSearches: RestoredSearchLeaf[] = [];
+
+    if (snapshot.closedSearches.length > 0) {
+      try {
+        const result = await this.workspaceManager.restoreSearchPanels(
+          snapshot.closedSearches,
+          { activate: false },
+        );
+        restoredSearches = result.restored;
+        await this.savePendingSearches(result.failed);
+      } catch (error) {
+        console.error('Privacy Guard: failed to restore search panes', error);
+      }
+    }
 
     try {
       if (settings.restorePreviousTab) {
-        await this.workspaceManager.restorePreviousLeaf(snapshot);
+        await this.workspaceManager.restorePreviousLeaf(snapshot, restoredSearches);
       }
     } catch (error) {
       console.error('Privacy Guard: failed to restore previous tab', error);
@@ -201,6 +241,17 @@ export class PrivacyManager {
     }
 
     return true;
+  }
+
+  private async savePendingSearches(searches: readonly ClosedSearchSnapshot[]): Promise<void> {
+    if (!this.onPendingSearchesChange) {
+      return;
+    }
+    try {
+      await this.onPendingSearchesChange(toPersistedSearchSnapshots(searches));
+    } catch (error) {
+      console.error('Privacy Guard: failed to persist pending search panes', error);
+    }
   }
 
   private emitState(): void {

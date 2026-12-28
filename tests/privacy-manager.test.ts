@@ -6,6 +6,7 @@ import {
   BLANK_VIEW_TYPE,
   DEFAULT_SETTINGS,
   PRIVACY_UI_CLASS,
+  type ClosedSearchSnapshot,
   type PrivacyGuardSettings,
 } from '../src/types';
 import { FakeLeaf, FakeWorkspace } from './helpers/fake-workspace';
@@ -34,11 +35,15 @@ function setup(options: { settings?: Partial<PrivacyGuardSettings>; timeoutMs?: 
     throttleMs: 0,
   });
   const states: boolean[] = [];
+  const pendingSaves: ClosedSearchSnapshot[][] = [];
   privacyManager = new PrivacyManager({
     workspaceManager,
     activityMonitor,
     getSettings: () => settings,
     onStateChange: (active) => states.push(active),
+    onPendingSearchesChange: (searches) => {
+      pendingSaves.push(searches);
+    },
   });
 
   return {
@@ -51,7 +56,15 @@ function setup(options: { settings?: Partial<PrivacyGuardSettings>; timeoutMs?: 
     activityMonitor,
     privacyManager,
     states,
+    pendingSaves,
   };
+}
+
+function searchLeaves(workspace: FakeWorkspace): FakeLeaf[] {
+  return workspace
+    .getLeavesOfType('search')
+    .map((leaf) => workspace.findFakeLeaf(leaf))
+    .filter((leaf): leaf is FakeLeaf => Boolean(leaf));
 }
 
 function blankLeaves(workspace: FakeWorkspace): FakeLeaf[] {
@@ -127,10 +140,15 @@ describe('PrivacyManager', () => {
     expect(harness.workspace.leftSplit.collapsed).toBe(false);
     expect(harness.workspace.rightSplit.collapsed).toBe(false);
     expect(blankLeaves(harness.workspace)).toHaveLength(0);
+    expect(searchLeaves(harness.workspace)).toHaveLength(1);
+    const restoredSearch = searchLeaves(harness.workspace)[0];
+    expect(restoredSearch.side).toBe('left');
+    expect(restoredSearch.state).toEqual({ query: 'top secret' });
     expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
     expect(harness.activityMonitor.isRunning()).toBe(true);
     expect(harness.activityMonitor.isPaused()).toBe(false);
     expect(harness.states).toEqual([true, false]);
+    expect(harness.pendingSaves[harness.pendingSaves.length - 1]).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(4999);
     expect(harness.privacyManager.isPrivacyMode).toBe(false);
@@ -209,6 +227,7 @@ describe('PrivacyManager', () => {
     const harness = setup({
       settings: { hideLeftSidebar: false, hideRightSidebar: true, hideSearchPanel: false },
     });
+    const restoreSpy = vi.spyOn(harness.workspaceManager, 'restoreSearchPanels');
 
     await harness.privacyManager.enterPrivacyMode();
     expect(harness.workspace.leftSplit.collapsed).toBe(false);
@@ -221,6 +240,8 @@ describe('PrivacyManager', () => {
     expect(harness.workspace.leftSplit.expandCalls).toBe(0);
     expect(harness.workspace.rightSplit.collapsed).toBe(false);
     expect(harness.searchLeaf.detached).toBe(false);
+    expect(restoreSpy).not.toHaveBeenCalled();
+    expect(harness.pendingSaves).toEqual([]);
   });
 
   it('restores a sidebar that was already collapsed before entering', async () => {
@@ -240,13 +261,14 @@ describe('PrivacyManager', () => {
     expect(harness.workspace.rightSplit.expandCalls).toBe(1);
   });
 
-  it('recreates the previous tab when it was a search pane that got closed', async () => {
+  it('restores a previous search tab once, in its container, and focuses it', async () => {
     const harness = setup();
     const mainSearch = harness.workspace.addRootLeaf('search', { query: 'my secret query' });
     harness.workspace.setActiveLeaf(mainSearch.asLeaf(), { focus: true });
 
     await harness.privacyManager.enterPrivacyMode();
     expect(mainSearch.detached).toBe(true);
+    expect(harness.searchLeaf.detached).toBe(true);
     expect(harness.workspace.activeLeaf?.viewType).toBe(BLANK_VIEW_TYPE);
 
     await harness.privacyManager.exitPrivacyMode();
@@ -256,6 +278,79 @@ describe('PrivacyManager', () => {
     expect(restored.detached).toBe(false);
     expect(restored.viewType).toBe('search');
     expect(restored.state).toEqual({ query: 'my secret query' });
+    expect(harness.workspace.findFakeLeaf(restored.asLeaf())?.side).toBe('main');
+    expect(harness.workspace.setActiveLeafCalls[harness.workspace.setActiveLeafCalls.length - 1]?.params).toEqual({ focus: true });
+
+    const searches = searchLeaves(harness.workspace);
+    expect(searches.filter((leaf) => leaf.side === 'main')).toHaveLength(1);
+    expect(searches.filter((leaf) => leaf.side === 'left')).toHaveLength(1);
+    expect(harness.pendingSaves[harness.pendingSaves.length - 1]).toEqual([]);
+  });
+
+  it('persists closed search panes while protected and restores them without duplicates across cycles', async () => {
+    const harness = setup();
+
+    await harness.privacyManager.enterPrivacyMode();
+    expect(harness.pendingSaves).toEqual([
+      [{ side: 'left', viewState: { type: 'search', state: { query: 'top secret' } } }],
+    ]);
+    expect(JSON.stringify(harness.pendingSaves[0])).not.toContain('leaf');
+
+    await harness.privacyManager.exitPrivacyMode();
+    expect(harness.pendingSaves[harness.pendingSaves.length - 1]).toEqual([]);
+
+    await harness.privacyManager.enterPrivacyMode();
+    expect(searchLeaves(harness.workspace)).toEqual([]);
+    await harness.privacyManager.exitPrivacyMode();
+
+    const searches = searchLeaves(harness.workspace);
+    expect(searches).toHaveLength(1);
+    expect(searches[0].side).toBe('left');
+    expect(searches[0].state).toEqual({ query: 'top secret' });
+  });
+
+  it('keeps privacy mode working when persisting pending searches fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const harness = setup();
+    const callback = vi.fn(() => {
+      throw new Error('disk full');
+    });
+    const manager = new PrivacyManager({
+      workspaceManager: harness.workspaceManager,
+      activityMonitor: harness.activityMonitor,
+      getSettings: () => harness.settings,
+      onPendingSearchesChange: callback,
+    });
+
+    await expect(manager.enterPrivacyMode()).resolves.toBe(true);
+    expect(manager.isPrivacyMode).toBe(true);
+    expect(harness.searchLeaf.detached).toBe(true);
+    expect(callback).toHaveBeenCalledTimes(1);
+
+    await expect(manager.exitPrivacyMode()).resolves.toBe(true);
+    expect(manager.isPrivacyMode).toBe(false);
+    expect(searchLeaves(harness.workspace)).toHaveLength(1);
+    expect(searchLeaves(harness.workspace)[0].state).toEqual({ query: 'top secret' });
+    expect(callback).toHaveBeenCalledTimes(2);
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('keeps failed search restores persisted for a later retry', async () => {
+    const harness = setup();
+    const failed = [
+      { side: 'left' as const, viewState: { type: 'search', state: { query: 'top secret' } } },
+    ];
+    vi.spyOn(harness.workspaceManager, 'restoreSearchPanels').mockResolvedValueOnce({
+      restored: [],
+      failed,
+    });
+
+    await harness.privacyManager.enterPrivacyMode();
+    await harness.privacyManager.exitPrivacyMode();
+
+    expect(harness.pendingSaves[harness.pendingSaves.length - 1]).toEqual([
+      { side: 'left', viewState: { type: 'search', state: { query: 'top secret' } } },
+    ]);
   });
 
   it('rolls back and resumes monitoring when opening the blank tab fails', async () => {
@@ -285,7 +380,7 @@ describe('PrivacyManager', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const harness = setup();
     harness.activityMonitor.start();
-    vi.spyOn(harness.workspaceManager, 'closeSearchPanel').mockImplementationOnce(() => {
+    vi.spyOn(harness.workspaceManager, 'closeSearchPanels').mockImplementationOnce(() => {
       throw new Error('close search failed');
     });
 
@@ -300,6 +395,35 @@ describe('PrivacyManager', () => {
     expect(harness.searchLeaf.detached).toBe(false);
     expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
     expect(harness.activityMonitor.isPaused()).toBe(false);
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('rolls back closed search panes and clears pending state when a later step fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const harness = setup();
+    harness.activityMonitor.start();
+    vi.spyOn(harness.workspaceManager, 'setPrivacyUiHidden').mockImplementationOnce(() => {
+      throw new Error('ui hide failed');
+    });
+
+    await expect(harness.privacyManager.enterPrivacyMode()).resolves.toBe(false);
+
+    expect(harness.privacyManager.isPrivacyMode).toBe(false);
+    expect(harness.workspace.activeLeaf).toBe(harness.first);
+    expect(blankLeaves(harness.workspace)).toHaveLength(0);
+    expect(harness.workspace.leftSplit.collapsed).toBe(false);
+    expect(blankLeaves(harness.workspace)).toHaveLength(0);
+    expect(searchLeaves(harness.workspace)).toHaveLength(1);
+    const restored = searchLeaves(harness.workspace)[0];
+    expect(restored.side).toBe('left');
+    expect(restored.state).toEqual({ query: 'top secret' });
+    expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+    expect(harness.activityMonitor.isRunning()).toBe(true);
+    expect(harness.activityMonitor.isPaused()).toBe(false);
+    expect(harness.pendingSaves[0]).toEqual([
+      { side: 'left', viewState: { type: 'search', state: { query: 'top secret' } } },
+    ]);
+    expect(harness.pendingSaves[harness.pendingSaves.length - 1]).toEqual([]);
     expect(errorSpy).toHaveBeenCalled();
   });
 

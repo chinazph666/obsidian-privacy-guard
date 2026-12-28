@@ -9,7 +9,12 @@ import {
   PrivacyGuardSettingTab,
   type PrivacyGuardSettingsHost,
 } from './settings';
-import { BLANK_VIEW_TYPE, type PrivacyGuardSettings } from './types';
+import {
+  PENDING_SEARCHES_KEY,
+  readPendingSearches,
+  toPersistedSearchSnapshots,
+} from './search-snapshots';
+import { BLANK_VIEW_TYPE, type ClosedSearchSnapshot, type PrivacyGuardSettings } from './types';
 import { WorkspaceManager } from './workspace-manager';
 
 export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSettingsHost {
@@ -18,6 +23,7 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
   private workspaceManager!: WorkspaceManager;
   private activityMonitor!: ActivityMonitor;
   private privacyManager!: PrivacyManager;
+  private pendingSearchRestore: ClosedSearchSnapshot[] = [];
   private statusBarEl: HTMLElement | null = null;
   private strings!: TranslationStrings;
 
@@ -40,6 +46,10 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
       activityMonitor: this.activityMonitor,
       getSettings: () => this.settings,
       onStateChange: () => this.updateStatusIndicator(),
+      onPendingSearchesChange: (searches) => {
+        this.pendingSearchRestore = searches;
+        return this.saveSettings();
+      },
     });
 
     this.registerView(
@@ -61,10 +71,7 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
     });
 
     this.app.workspace.onLayoutReady(() => {
-      if (this.settings.enabled) {
-        this.activityMonitor.start();
-      }
-      this.updateStatusIndicator();
+      void this.restorePendingSearchesAndStart();
     });
   }
 
@@ -79,11 +86,41 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
   }
 
   async loadSettings(): Promise<void> {
-    this.settings = normalizeSettings(await this.loadData());
+    const raw = await this.loadData();
+    this.settings = normalizeSettings(raw);
+    this.pendingSearchRestore = readPendingSearches(raw);
   }
 
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
+    const data: Record<string, unknown> = { ...this.settings };
+    if (this.pendingSearchRestore.length > 0) {
+      data[PENDING_SEARCHES_KEY] = toPersistedSearchSnapshots(this.pendingSearchRestore);
+    }
+    await this.saveData(data);
+  }
+
+  /**
+   * Restore search panes that were closed during privacy mode before the app
+   * was closed. Runs once the workspace layout is ready, then starts idle
+   * monitoring synchronously when nothing needs restoring.
+   */
+  private async restorePendingSearchesAndStart(): Promise<void> {
+    if (this.pendingSearchRestore.length > 0) {
+      try {
+        const result = await this.workspaceManager.restoreSearchPanels(
+          this.pendingSearchRestore,
+          { activate: false },
+        );
+        this.pendingSearchRestore = result.failed;
+        await this.saveSettings();
+      } catch (error) {
+        console.error('Privacy Guard: failed to restore pending search panes', error);
+      }
+    }
+    if (this.settings.enabled) {
+      this.activityMonitor.start();
+    }
+    this.updateStatusIndicator();
   }
 
   async updateSettings(patch: Partial<PrivacyGuardSettings>): Promise<void> {
