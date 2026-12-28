@@ -24,6 +24,12 @@ export function resetMockIcons(): void {
   addedIcons.clear();
 }
 
+export function setIcon(parent: HTMLElement, iconId: string): void {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('data-icon', iconId);
+  parent.appendChild(svg);
+}
+
 export class Notice {
   static messages: string[] = [];
 

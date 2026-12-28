@@ -33,8 +33,8 @@ function setup(initialData?: unknown, options: { layoutReady?: boolean } = {}) {
   workspace.setActiveLeaf(first.asLeaf(), { focus: true });
   const searchLeaf = workspace.addSidebarLeaf('search', { query: 'secret query' });
 
-  // Deliberately no vault, fileManager, metadataCache, or network in app.
-  const app = { workspace: workspace.asWorkspace() };
+  // Deliberately no fileManager, metadataCache, vault file access, or network.
+  const app = { workspace: workspace.asWorkspace(), vault: { getName: () => 'Test Vault' } };
   const plugin = new PrivacyGuardPlugin(app as never, {
     id: 'privacy-guard',
     name: 'Privacy Guard',
@@ -79,7 +79,7 @@ describe('PrivacyGuardPlugin', () => {
     await plugin.onload();
 
     expect(plugin.settings).toEqual(DEFAULT_SETTINGS);
-    expect('vault' in app).toBe(false);
+    expect(app.vault).toEqual({ getName: expect.any(Function) });
 
     const viewCreator = mockPlugin.views.get(BLANK_VIEW_TYPE);
     expect(viewCreator).toBeTypeOf('function');
@@ -87,6 +87,8 @@ describe('PrivacyGuardPlugin', () => {
     expect(view).toBeInstanceOf(BlankView);
     expect(view.getViewType()).toBe(BLANK_VIEW_TYPE);
     expect(view.getDisplayText()).toBe('');
+    await view.onOpen();
+    expect(view.contentEl.querySelector('.privacy-guard-vault-name')!.textContent).toBe('Vault: Test Vault');
 
     expect(mockPlugin.commands).toHaveLength(1);
     expect(mockPlugin.commands[0]).toMatchObject({ id: 'exit-privacy-mode', name: 'Exit Privacy Mode' });
@@ -219,7 +221,7 @@ describe('PrivacyGuardPlugin', () => {
     await view.onOpen();
     const button = view.contentEl.querySelector<HTMLButtonElement>('.privacy-guard-exit-button');
     expect(button).not.toBeNull();
-    expect(button!.textContent).toBe('Exit Privacy Mode');
+    expect(button!.querySelector('.privacy-guard-exit-label')!.textContent).toBe('Exit Privacy Mode');
 
     button!.click();
     await flushAsync();
@@ -358,7 +360,8 @@ describe('PrivacyGuardPlugin', () => {
     const view = viewCreator({ app: workspace.app }) as BlankView;
     await view.onOpen();
     const button = view.contentEl.querySelector<HTMLButtonElement>('.privacy-guard-exit-button');
-    expect(button!.textContent).toBe('退出隐私模式');
+    expect(button!.querySelector('.privacy-guard-exit-label')!.textContent).toBe('退出隐私模式');
+    expect(button!.querySelector('.privacy-guard-vault-name')!.textContent).toBe('当前 Vault：Test Vault');
 
     button!.click();
     await flushAsync();

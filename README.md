@@ -15,7 +15,7 @@ An Obsidian plugin that switches to a real blank tab, collapses both sidebars an
 - Tracks window events (`mousemove`, `mousedown`, `keydown`, `wheel`, `touchstart`) and Obsidian workspace events (`active-leaf-change`, `file-open`) to detect whether you are idle.
 - Enters privacy mode after 60 seconds of inactivity by default (timeout is configurable).
 - Opens and activates a dedicated blank tab in privacy mode (custom view type `privacy-guard-blank`, not bound to any Markdown file, showing no file name or note content).
-- Shows a prominent **Exit Privacy Mode** button in the center of the blank tab, so you can restore your previous workspace without remembering the shield icon or a command.
+- Shows a prominent **Exit Privacy Mode** button in the center of the blank tab with a large SVG shield icon and the current vault name, so you can restore your previous workspace and tell which vault is protected.
 - Collapses the left sidebar (file explorer) and right sidebar, and closes the search panel.
 - Uses CSS to hide the tab header, other split panes, other status bar items, popups / modals / notifications and similar elements that could leak information.
 - Once privacy mode is active, mouse or keyboard activity does not exit it; you must exit manually, which prevents accidental re-exposure.
@@ -148,11 +148,11 @@ tests/
 ### Test coverage
 
 - Idle timing: no early trigger, timeout trigger, DOM / workspace events reset the timer, high-frequency event throttling, pause/resume, stop cleans up listeners, restart, dynamic timeout.
-- Blank view: separate view type, no title, only renders the centered exit button, contains no sensitive content, click triggers exit callback, cleans content on close.
+- Blank view: separate view type, no title, renders the centered SVG exit button with the vault name, contains no sensitive content, click triggers exit callback, cleans content on close.
 - Workspace management: snapshot and restore, blank tab create/reuse/close, sidebars collapsed and restored per settings, search panel closed, original tab rebuilt from ViewState if it was closed.
 - Privacy coordination: auto and manual enter, exit, idempotent when already active, activity in privacy mode does not exit, rollback on failure, concurrent enter/exit, cleanup on unload.
 - i18n: English and Chinese key sets match and are non-empty; language detection uses Obsidian's `getLanguage()`.
-- Plugin integration: default and persisted settings loading, headless icon registration, ribbon / command palette, English and Chinese UI, disable and enable, status bar indicator, timeout change, simulated restart, unload cleanup; test `app` has no `vault`, verifying the plugin never touches the vault.
+- Plugin integration: default and persisted settings loading, headless icon registration, ribbon / command palette, English and Chinese UI, disable and enable, status bar indicator, timeout change, simulated restart, unload cleanup; test `app.vault` only exposes `getName()`, verifying the plugin never touches vault files.
 
 ## License
 

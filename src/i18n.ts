@@ -7,6 +7,7 @@ export interface TranslationStrings {
   commandExitName: string;
   exitButton: string;
   exitButtonAriaLabel: string;
+  currentVault: (vaultName: string) => string;
   statusOff: string;
   statusMonitoring: string;
   statusProtected: string;
@@ -38,6 +39,7 @@ export const EN_STRINGS: TranslationStrings = {
   commandExitName: 'Exit Privacy Mode',
   exitButton: 'Exit Privacy Mode',
   exitButtonAriaLabel: 'Exit privacy mode and restore the previous tab',
+  currentVault: (vaultName) => `Vault: ${vaultName}`,
   statusOff: 'Privacy Guard: off',
   statusMonitoring: 'Privacy Guard: monitoring',
   statusProtected: 'Privacy Guard: protected',
@@ -70,6 +72,7 @@ export const ZH_STRINGS: TranslationStrings = {
   commandExitName: '退出隐私模式',
   exitButton: '退出隐私模式',
   exitButtonAriaLabel: '退出隐私模式并恢复之前的标签页',
+  currentVault: (vaultName) => `当前 Vault：${vaultName}`,
   statusOff: 'Privacy Guard：已关闭',
   statusMonitoring: 'Privacy Guard：监控中',
   statusProtected: 'Privacy Guard：保护中',

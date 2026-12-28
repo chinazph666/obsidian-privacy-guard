@@ -1,4 +1,4 @@
-import { ItemView, WorkspaceLeaf, type IconName } from 'obsidian';
+import { ItemView, WorkspaceLeaf, setIcon, type IconName } from 'obsidian';
 import { getStrings } from './i18n';
 import { PRIVACY_GUARD_ICON_ID } from './logo';
 import { BLANK_VIEW_TYPE } from './types';
@@ -13,6 +13,7 @@ export class BlankView extends ItemView {
   constructor(
     leaf: WorkspaceLeaf,
     private readonly onExitRequested: ExitRequestHandler,
+    private readonly vaultName = '',
   ) {
     super(leaf);
   }
@@ -38,12 +39,26 @@ export class BlankView extends ItemView {
     const panel = contentEl.createDiv({ cls: 'privacy-guard-exit-panel' });
     const button = panel.createEl('button', {
       cls: 'privacy-guard-exit-button',
-      text: strings.exitButton,
       attr: {
         type: 'button',
         'aria-label': strings.exitButtonAriaLabel,
       },
     });
+    const iconEl = button.createEl('span', {
+      cls: 'privacy-guard-exit-icon',
+      attr: { 'aria-hidden': 'true' },
+    });
+    setIcon(iconEl, PRIVACY_GUARD_ICON_ID);
+    button.createEl('span', {
+      cls: 'privacy-guard-exit-label',
+      text: strings.exitButton,
+    });
+    if (this.vaultName.trim() !== '') {
+      button.createEl('span', {
+        cls: 'privacy-guard-vault-name',
+        text: strings.currentVault(this.vaultName),
+      });
+    }
     button.addEventListener('click', () => {
       void this.onExitRequested();
     });

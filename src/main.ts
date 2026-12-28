@@ -44,7 +44,8 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
 
     this.registerView(
       BLANK_VIEW_TYPE,
-      (leaf: WorkspaceLeaf) => new BlankView(leaf, () => this.handleExitButton()),
+      (leaf: WorkspaceLeaf) =>
+        new BlankView(leaf, () => this.handleExitButton(), this.app.vault.getName()),
     );
     this.addSettingTab(new PrivacyGuardSettingTab(this.app, this));
 
