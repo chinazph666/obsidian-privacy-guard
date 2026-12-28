@@ -10,6 +10,12 @@
 
 Obsidian 隐私保护插件：在长时间没有操作 Obsidian 时，自动切换到一个真正的空白 Tab，收起左右侧边栏和搜索面板，并隐藏可能暴露笔记内容的界面元素，避免不小心切到 Obsidian 时泄露隐私。
 
+<p align="center">
+  <img src="docs/privacy-mode.png" alt="Privacy Guard 隐私模式界面：大号 SVG 盾牌按钮和当前 Vault 名称" width="720">
+</p>
+
+<p align="center"><em>隐私模式界面：空白 Tab 中显示大号 SVG 退出按钮和当前 Vault 名称。</em></p>
+
 ## 功能
 
 - 监听窗口内的 `mousemove`、`mousedown`、`keydown`、`wheel`、`touchstart` 以及 Obsidian 的 `active-leaf-change`、`file-open` 事件，判断用户是否空闲。
@@ -123,9 +129,10 @@ npm test           # Vitest 单元测试（jsdom + Obsidian API mock）
 
 ```text
 logo.svg                    # 品牌 SVG Logo（盾牌 + 闭眼）
+docs/privacy-mode.png       # 隐私模式空白页界面截图
 src/
 ├── main.ts                 # 插件入口与生命周期、图标注册、命令/Ribbon/状态栏集成
-├── settings.ts             # 设置清洗、输入解析、设置页
+├── settings.ts             # 设置清洗与声明式设置定义
 ├── activity-monitor.ts     # 用户活动监听与空闲计时器
 ├── privacy-manager.ts      # 进入/退出隐私模式的协调与失败回滚
 ├── blank-view.ts           # 空白 Tab 的自定义 ItemView（居中退出按钮）

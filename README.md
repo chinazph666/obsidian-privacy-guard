@@ -10,6 +10,12 @@
 
 An Obsidian plugin that switches to a real blank tab, collapses both sidebars and closes the search panel after a period of inactivity, and hides UI elements that could expose note content. It prevents your notes from being visible if you accidentally switch back to Obsidian.
 
+<p align="center">
+  <img src="docs/privacy-mode.png" alt="Privacy Guard privacy mode screen with a large SVG shield button and the current vault name" width="720">
+</p>
+
+<p align="center"><em>Privacy mode: a blank tab with an SVG exit button and the current vault name.</em></p>
+
 ## Features
 
 - Tracks window events (`mousemove`, `mousedown`, `keydown`, `wheel`, `touchstart`) and Obsidian workspace events (`active-leaf-change`, `file-open`) to detect whether you are idle.
@@ -123,9 +129,10 @@ npm test           # Vitest unit tests (jsdom + Obsidian API mock)
 
 ```text
 logo.svg                    # Brand SVG logo (shield + closed eye)
+docs/privacy-mode.png       # Screenshot of the privacy mode blank view
 src/
 ├── main.ts                 # Plugin entry and lifecycle, icon registration, command/ribbon/status bar integration
-├── settings.ts             # Settings sanitizing, input parsing, settings tab
+├── settings.ts             # Settings normalization and declarative settings definitions
 ├── activity-monitor.ts     # User activity listeners and idle timer
 ├── privacy-manager.ts      # Coordination and rollback for entering/exiting privacy mode
 ├── blank-view.ts           # Custom ItemView for the blank tab (centered exit button)
