@@ -35,21 +35,18 @@ export class BlankView extends ItemView {
     contentEl.classList.add('privacy-guard-blank-view');
 
     const strings = getStrings();
-    const doc = contentEl.ownerDocument;
-    const panel = doc.createElement('div');
-    panel.className = 'privacy-guard-exit-panel';
-
-    const button = doc.createElement('button');
-    button.type = 'button';
-    button.className = 'privacy-guard-exit-button';
-    button.textContent = strings.exitButton;
-    button.setAttribute('aria-label', strings.exitButtonAriaLabel);
+    const panel = contentEl.createDiv({ cls: 'privacy-guard-exit-panel' });
+    const button = panel.createEl('button', {
+      cls: 'privacy-guard-exit-button',
+      text: strings.exitButton,
+      attr: {
+        type: 'button',
+        'aria-label': strings.exitButtonAriaLabel,
+      },
+    });
     button.addEventListener('click', () => {
       void this.onExitRequested();
     });
-
-    panel.appendChild(button);
-    contentEl.appendChild(panel);
   }
 
   async onClose(): Promise<void> {

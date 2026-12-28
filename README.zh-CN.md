@@ -106,7 +106,7 @@ flowchart TD
 
 ## 兼容性
 
-- 最低 Obsidian 版本：`1.5.0`（见 `manifest.json` 和 `versions.json`）。
+- 最低 Obsidian 版本：`1.13.0`（见 `manifest.json` 和 `versions.json`）。
 - 支持桌面端和移动端（`isDesktopOnly: false`）。
 
 ## 开发
@@ -151,7 +151,7 @@ tests/
 - 空白视图：独立 View Type、不显示标题、只渲染居中「退出隐私模式」按钮、不包含敏感内容、点击触发退出回调、关闭时清理内容。
 - 工作区管理：快照与恢复、空白 Tab 创建/复用/关闭、侧边栏按配置收起并恢复、关闭搜索面板、原 Tab 被关闭时按 ViewState 重建。
 - 隐私协调：自动与手动进入、退出、已激活时幂等、保护模式下活动不退出、失败回滚、并发进入/退出、卸载清理。
-- 国际化：中英文词条键集合一致且非空；`getLanguage()`、`localStorage`、`navigator.language` 的语言检测回退。
+- 国际化：中英文词条键集合一致且非空；使用 Obsidian 的 `getLanguage()` 检测语言。
 - 插件集成：默认设置与持久化设置加载、无头图标注册、Ribbon / 命令面板、中英文界面、禁用与启用、状态栏指示、超时设置变更、模拟重启、卸载清理；测试中 `app` 不包含 `vault`，验证插件不触碰 Vault。
 
 ## License

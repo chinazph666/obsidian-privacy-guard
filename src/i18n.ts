@@ -17,6 +17,7 @@ export interface TranslationStrings {
     enableDesc: string;
     idleTimeoutName: string;
     idleTimeoutDesc: (min: number, max: number, defaultSeconds: number) => string;
+    idleTimeoutInvalid: (min: number, max: number) => string;
     hideLeftName: string;
     hideLeftDesc: string;
     hideRightName: string;
@@ -48,6 +49,7 @@ export const EN_STRINGS: TranslationStrings = {
     idleTimeoutName: 'Idle Timeout',
     idleTimeoutDesc: (min, max, defaultSeconds) =>
       `Seconds of inactivity before privacy mode starts (${min}-${max}, default ${defaultSeconds}).`,
+    idleTimeoutInvalid: (min, max) => `Enter a whole number of seconds between ${min} and ${max}.`,
     hideLeftName: 'Hide Left Sidebar',
     hideLeftDesc: 'Collapse the left sidebar (file explorer) when privacy mode starts.',
     hideRightName: 'Hide Right Sidebar',
@@ -79,6 +81,7 @@ export const ZH_STRINGS: TranslationStrings = {
     idleTimeoutName: '空闲超时',
     idleTimeoutDesc: (min, max, defaultSeconds) =>
       `无操作多少秒后进入隐私保护模式（${min}-${max}，默认 ${defaultSeconds}）。`,
+    idleTimeoutInvalid: (min, max) => `请输入 ${min}-${max} 之间的整数秒数。`,
     hideLeftName: '隐藏左侧边栏',
     hideLeftDesc: '进入隐私保护模式时收起左侧边栏（文件树）。',
     hideRightName: '隐藏右侧边栏',
@@ -107,43 +110,8 @@ export function detectLocale(language?: string | null): Locale {
   return 'en';
 }
 
-/**
- * Read Obsidian's configured language. Obsidian 1.8.7+ provides
- * `getLanguage()`; older versions (and some tests) fall back to localStorage
- * and finally navigator.language.
- */
-function readConfiguredLanguage(): string | null {
-  try {
-    const read = getLanguage as unknown;
-    if (typeof read === 'function') {
-      const language = (read as () => string)();
-      if (typeof language === 'string' && language.trim() !== '') {
-        return language;
-      }
-    }
-  } catch {
-    // Ignore and try the next source.
-  }
-  try {
-    const stored = window.localStorage.getItem('language');
-    if (typeof stored === 'string' && stored.trim() !== '') {
-      return stored;
-    }
-  } catch {
-    // Ignore unavailable storage.
-  }
-  try {
-    if (typeof navigator !== 'undefined' && navigator.language) {
-      return navigator.language;
-    }
-  } catch {
-    // Ignore unavailable navigator.
-  }
-  return null;
-}
-
 export function detectObsidianLocale(): Locale {
-  return detectLocale(readConfiguredLanguage());
+  return detectLocale(getLanguage());
 }
 
 export function getStringsForLocale(locale: Locale): TranslationStrings {

@@ -6,6 +6,9 @@ export const BLANK_VIEW_TYPE = 'privacy-guard-blank';
 /** Body class applied while privacy mode is active; used by styles.css. */
 export const PRIVACY_UI_CLASS = 'privacy-guard-active';
 
+/** Marks the blank view and its ancestors so styles.css can keep them visible. */
+export const PRIVACY_VISIBLE_CLASS = 'privacy-guard-visible';
+
 export const MIN_IDLE_TIMEOUT_SECONDS = 1;
 export const MAX_IDLE_TIMEOUT_SECONDS = 86400;
 

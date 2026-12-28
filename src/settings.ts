@@ -1,4 +1,4 @@
-import { PluginSettingTab, Setting, type App, type Plugin } from 'obsidian';
+import { PluginSettingTab, type App, type Plugin, type SettingDefinitionItem } from 'obsidian';
 import { getStrings } from './i18n';
 import {
   DEFAULT_SETTINGS,
@@ -50,126 +50,61 @@ export function normalizeSettings(raw: unknown): PrivacyGuardSettings {
   };
 }
 
-/**
- * Parse the idle timeout text field. Returns null for invalid input so the
- * caller can keep the previous value.
- */
-export function parseIdleTimeoutInput(value: string): number | null {
-  const trimmed = value.trim();
-  if (!/^\d+$/.test(trimmed)) {
-    return null;
-  }
-  const seconds = Number(trimmed);
-  if (!Number.isSafeInteger(seconds) || seconds < MIN_IDLE_TIMEOUT_SECONDS || seconds > MAX_IDLE_TIMEOUT_SECONDS) {
-    return null;
-  }
-  return seconds;
-}
-
 export class PrivacyGuardSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly host: PrivacyGuardSettingsHost) {
     super(app, host as unknown as Plugin);
   }
 
-  display(): void {
-    const { containerEl } = this;
-    const strings = getStrings();
-    const t = strings.settings;
-    containerEl.replaceChildren();
+  getControlValue(key: string): unknown {
+    return this.host.settings[key as keyof PrivacyGuardSettings];
+  }
 
-    new Setting(containerEl)
-      .setName(t.enableName)
-      .setDesc(t.enableDesc)
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.enabled).onChange(async (value) => {
-          await this.host.updateSettings({ enabled: value });
-        }),
-      );
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    await this.host.updateSettings({ [key]: value } as Partial<PrivacyGuardSettings>);
+  }
 
-    new Setting(containerEl)
-      .setName(t.idleTimeoutName)
-      .setDesc(
-        t.idleTimeoutDesc(
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const t = getStrings().settings;
+    const toggle = (name: string, desc: string, key: keyof PrivacyGuardSettings): SettingDefinitionItem => ({
+      name,
+      desc,
+      control: { type: 'toggle', key },
+    });
+
+    return [
+      toggle(t.enableName, t.enableDesc, 'enabled'),
+      {
+        name: t.idleTimeoutName,
+        desc: t.idleTimeoutDesc(
           MIN_IDLE_TIMEOUT_SECONDS,
           MAX_IDLE_TIMEOUT_SECONDS,
           DEFAULT_SETTINGS.idleTimeoutSeconds,
         ),
-      )
-      .addText((text) => {
-        text.inputEl.type = 'number';
-        text.inputEl.min = String(MIN_IDLE_TIMEOUT_SECONDS);
-        text.inputEl.max = String(MAX_IDLE_TIMEOUT_SECONDS);
-        text.setPlaceholder(String(DEFAULT_SETTINGS.idleTimeoutSeconds));
-        text.setValue(String(this.host.settings.idleTimeoutSeconds));
-        const applyValue = async (): Promise<void> => {
-          const parsed = parseIdleTimeoutInput(text.getValue());
-          if (parsed === null) {
-            text.setValue(String(this.host.settings.idleTimeoutSeconds));
+        control: {
+          type: 'number',
+          key: 'idleTimeoutSeconds',
+          defaultValue: DEFAULT_SETTINGS.idleTimeoutSeconds,
+          min: MIN_IDLE_TIMEOUT_SECONDS,
+          max: MAX_IDLE_TIMEOUT_SECONDS,
+          step: 1,
+          validate: (value) => {
+            if (
+              !Number.isInteger(value) ||
+              value < MIN_IDLE_TIMEOUT_SECONDS ||
+              value > MAX_IDLE_TIMEOUT_SECONDS
+            ) {
+              return t.idleTimeoutInvalid(MIN_IDLE_TIMEOUT_SECONDS, MAX_IDLE_TIMEOUT_SECONDS);
+            }
             return;
-          }
-          if (parsed !== this.host.settings.idleTimeoutSeconds) {
-            await this.host.updateSettings({ idleTimeoutSeconds: parsed });
-          }
-        };
-        // Commit on blur/Enter instead of every keystroke so intermediate
-        // values (for example "1" while typing "120") are never applied.
-        text.inputEl.addEventListener('change', () => {
-          void applyValue();
-        });
-      });
-
-    new Setting(containerEl)
-      .setName(t.hideLeftName)
-      .setDesc(t.hideLeftDesc)
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.hideLeftSidebar).onChange(async (value) => {
-          await this.host.updateSettings({ hideLeftSidebar: value });
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t.hideRightName)
-      .setDesc(t.hideRightDesc)
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.hideRightSidebar).onChange(async (value) => {
-          await this.host.updateSettings({ hideRightSidebar: value });
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t.hideSearchName)
-      .setDesc(t.hideSearchDesc)
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.hideSearchPanel).onChange(async (value) => {
-          await this.host.updateSettings({ hideSearchPanel: value });
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t.restorePreviousName)
-      .setDesc(t.restorePreviousDesc)
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.restorePreviousTab).onChange(async (value) => {
-          await this.host.updateSettings({ restorePreviousTab: value });
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t.closeBlankName)
-      .setDesc(t.closeBlankDesc)
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.closeBlankTabOnExit).onChange(async (value) => {
-          await this.host.updateSettings({ closeBlankTabOnExit: value });
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t.showStatusName)
-      .setDesc(t.showStatusDesc)
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.showStatusIndicator).onChange(async (value) => {
-          await this.host.updateSettings({ showStatusIndicator: value });
-        }),
-      );
+          },
+        },
+      },
+      toggle(t.hideLeftName, t.hideLeftDesc, 'hideLeftSidebar'),
+      toggle(t.hideRightName, t.hideRightDesc, 'hideRightSidebar'),
+      toggle(t.hideSearchName, t.hideSearchDesc, 'hideSearchPanel'),
+      toggle(t.restorePreviousName, t.restorePreviousDesc, 'restorePreviousTab'),
+      toggle(t.closeBlankName, t.closeBlankDesc, 'closeBlankTabOnExit'),
+      toggle(t.showStatusName, t.showStatusDesc, 'showStatusIndicator'),
+    ];
   }
 }

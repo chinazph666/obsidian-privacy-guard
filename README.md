@@ -106,7 +106,7 @@ This plugin addresses accidental exposure of privacy through the Obsidian UI. **
 
 ## Compatibility
 
-- Minimum Obsidian version: `1.5.0` (see `manifest.json` and `versions.json`).
+- Minimum Obsidian version: `1.13.0` (see `manifest.json` and `versions.json`).
 - Works on desktop and mobile (`isDesktopOnly: false`).
 
 ## Development
@@ -151,7 +151,7 @@ tests/
 - Blank view: separate view type, no title, only renders the centered exit button, contains no sensitive content, click triggers exit callback, cleans content on close.
 - Workspace management: snapshot and restore, blank tab create/reuse/close, sidebars collapsed and restored per settings, search panel closed, original tab rebuilt from ViewState if it was closed.
 - Privacy coordination: auto and manual enter, exit, idempotent when already active, activity in privacy mode does not exit, rollback on failure, concurrent enter/exit, cleanup on unload.
-- i18n: English and Chinese key sets match and are non-empty; language detection fallback via `getLanguage()`, `localStorage`, `navigator.language`.
+- i18n: English and Chinese key sets match and are non-empty; language detection uses Obsidian's `getLanguage()`.
 - Plugin integration: default and persisted settings loading, headless icon registration, ribbon / command palette, English and Chinese UI, disable and enable, status bar indicator, timeout change, simulated restart, unload cleanup; test `app` has no `vault`, verifying the plugin never touches the vault.
 
 ## License

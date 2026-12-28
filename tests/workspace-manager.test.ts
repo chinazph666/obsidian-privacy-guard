@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceManager } from '../src/workspace-manager';
-import { BLANK_VIEW_TYPE, PRIVACY_UI_CLASS, type WorkspaceSnapshot } from '../src/types';
+import { BLANK_VIEW_TYPE, PRIVACY_UI_CLASS, PRIVACY_VISIBLE_CLASS, type WorkspaceSnapshot } from '../src/types';
 import { FakeLeaf, FakeWorkspace } from './helpers/fake-workspace';
 
 function createManager(workspace: FakeWorkspace): WorkspaceManager {
@@ -204,6 +204,46 @@ describe('WorkspaceManager', () => {
 
     manager.setPrivacyUiHidden(false);
     expect(document.body.classList.contains(PRIVACY_UI_CLASS)).toBe(false);
+  });
+
+  it('marks the blank view path while hidden and removes the marks afterwards', () => {
+    const workspace = new FakeWorkspace();
+    const split = document.createElement('div');
+    split.className = 'workspace-split mod-root';
+    const otherTabGroup = document.createElement('div');
+    otherTabGroup.className = 'workspace-tabs';
+    otherTabGroup.classList.add(PRIVACY_VISIBLE_CLASS);
+    split.appendChild(otherTabGroup);
+    const blankGroup = document.createElement('div');
+    blankGroup.className = 'workspace-tabs';
+    const blankLeafEl = document.createElement('div');
+    blankLeafEl.className = 'workspace-leaf';
+    const blankContentEl = document.createElement('div');
+    blankContentEl.className = 'workspace-leaf-content';
+    blankLeafEl.appendChild(blankContentEl);
+    blankGroup.appendChild(blankLeafEl);
+    split.appendChild(blankGroup);
+    document.body.appendChild(split);
+
+    const blank = workspace.addRootLeaf(BLANK_VIEW_TYPE);
+    blank.view.containerEl = blankContentEl;
+    const manager = createManager(workspace);
+
+    manager.setPrivacyUiHidden(true);
+
+    expect(blankContentEl.classList.contains(PRIVACY_VISIBLE_CLASS)).toBe(true);
+    expect(blankLeafEl.classList.contains(PRIVACY_VISIBLE_CLASS)).toBe(true);
+    expect(blankGroup.classList.contains(PRIVACY_VISIBLE_CLASS)).toBe(true);
+    expect(split.classList.contains(PRIVACY_VISIBLE_CLASS)).toBe(true);
+    // Pre-existing marks outside the blank leaf path are cleared.
+    expect(otherTabGroup.classList.contains(PRIVACY_VISIBLE_CLASS)).toBe(false);
+
+    manager.setPrivacyUiHidden(false);
+
+    expect(blankContentEl.classList.contains(PRIVACY_VISIBLE_CLASS)).toBe(false);
+    expect(blankLeafEl.classList.contains(PRIVACY_VISIBLE_CLASS)).toBe(false);
+    expect(blankGroup.classList.contains(PRIVACY_VISIBLE_CLASS)).toBe(false);
+    expect(split.classList.contains(PRIVACY_VISIBLE_CLASS)).toBe(false);
   });
 
   it('detects attached and detached leaves', () => {

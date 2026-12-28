@@ -2,6 +2,7 @@ import type { Workspace, WorkspaceLeaf, WorkspaceMobileDrawer, WorkspaceSidedock
 import {
   BLANK_VIEW_TYPE,
   PRIVACY_UI_CLASS,
+  PRIVACY_VISIBLE_CLASS,
   type PrivacyGuardSettings,
   type WorkspaceSnapshot,
 } from './types';
@@ -124,6 +125,27 @@ export class WorkspaceManager {
   /** Toggle the body class that hides tab headers, extra panes and status items. */
   setPrivacyUiHidden(hidden: boolean): void {
     this.doc.body.classList.toggle(PRIVACY_UI_CLASS, hidden);
+    if (hidden) {
+      this.markBlankViewPath();
+    } else {
+      this.clearVisiblePath();
+    }
+  }
+
+  private markBlankViewPath(): void {
+    this.clearVisiblePath();
+    const leaf = this.workspace.getLeavesOfType(BLANK_VIEW_TYPE)[0];
+    let el: HTMLElement | null = leaf?.view?.containerEl ?? null;
+    while (el && el !== this.doc.body) {
+      el.classList.add(PRIVACY_VISIBLE_CLASS);
+      el = el.parentElement;
+    }
+  }
+
+  private clearVisiblePath(): void {
+    for (const el of this.doc.querySelectorAll(`.${PRIVACY_VISIBLE_CLASS}`)) {
+      el.classList.remove(PRIVACY_VISIBLE_CLASS);
+    }
   }
 
   private getPreviousLeaf(): WorkspaceLeaf | null {

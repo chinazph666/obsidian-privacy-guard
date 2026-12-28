@@ -39,7 +39,7 @@ function setup(initialData?: unknown, options: { layoutReady?: boolean } = {}) {
     id: 'privacy-guard',
     name: 'Privacy Guard',
     version: '1.0.0',
-    minAppVersion: '1.5.0',
+    minAppVersion: '1.13.0',
     description: 'test',
     author: 'cowrie',
   } as never);
@@ -100,7 +100,7 @@ describe('PrivacyGuardPlugin', () => {
     const statusBar = mockPlugin.statusBarItems[0];
     expect(statusBar.classList.contains('privacy-guard-status')).toBe(true);
     expect(statusBar.textContent).toBe('Privacy Guard: monitoring');
-    expect(statusBar.style.display).toBe('');
+    expect(statusBar.classList.contains('privacy-guard-status-hidden')).toBe(false);
 
     expect(internals.activityMonitor.isRunning()).toBe(true);
     expect(workspace.getListenerCount('active-leaf-change')).toBe(1);
@@ -377,11 +377,11 @@ describe('PrivacyGuardPlugin', () => {
     const statusBar = mockPlugin.statusBarItems[0];
 
     await plugin.updateSettings({ showStatusIndicator: false });
-    expect(statusBar.style.display).toBe('none');
+    expect(statusBar.classList.contains('privacy-guard-status-hidden')).toBe(true);
     expect(mockPlugin.getMockData()).toMatchObject({ showStatusIndicator: false });
 
     await plugin.updateSettings({ showStatusIndicator: true });
-    expect(statusBar.style.display).toBe('');
+    expect(statusBar.classList.contains('privacy-guard-status-hidden')).toBe(false);
     expect(statusBar.textContent).toBe('Privacy Guard: monitoring');
 
     await mockPlugin.triggerRibbon();

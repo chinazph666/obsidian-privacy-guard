@@ -112,11 +112,10 @@ export default class PrivacyGuardPlugin extends Plugin implements PrivacyGuardSe
     if (!el) {
       return;
     }
+    el.classList.toggle('privacy-guard-status-hidden', !this.settings.showStatusIndicator);
     if (!this.settings.showStatusIndicator) {
-      el.style.display = 'none';
       return;
     }
-    el.style.display = '';
     const strings = this.strings ?? getStrings();
     let label = strings.statusOff;
     if (this.privacyManager?.isPrivacyMode) {

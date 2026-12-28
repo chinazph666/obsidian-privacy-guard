@@ -79,7 +79,7 @@ describe('translations', () => {
     expect(getStringsForLocale('zh')).toBe(ZH_STRINGS);
   });
 
-  it('uses Obsidian getLanguage() when available', () => {
+  it('uses Obsidian getLanguage()', () => {
     setMockLanguage('zh-TW');
     expect(detectObsidianLocale()).toBe('zh');
     expect(getStrings().exitButton).toBe('退出隐私模式');
@@ -87,25 +87,14 @@ describe('translations', () => {
     setMockLanguage('en-GB');
     expect(detectObsidianLocale()).toBe('en');
     expect(getStrings().exitButton).toBe('Exit Privacy Mode');
-  });
 
-  it('falls back to localStorage language when getLanguage() returns nothing', () => {
     setMockLanguage('');
-    window.localStorage.setItem('language', 'zh');
-    expect(detectObsidianLocale()).toBe('zh');
-
-    window.localStorage.setItem('language', 'en');
     expect(detectObsidianLocale()).toBe('en');
   });
 
-  it('falls back to navigator.language when other sources are empty', () => {
+  it('does not read the language from localStorage', () => {
     setMockLanguage('');
-    const originalLanguage = navigator.language;
-    Object.defineProperty(navigator, 'language', { value: 'zh-CN', configurable: true });
-    try {
-      expect(detectObsidianLocale()).toBe('zh');
-    } finally {
-      Object.defineProperty(navigator, 'language', { value: originalLanguage, configurable: true });
-    }
+    window.localStorage.setItem('language', 'zh');
+    expect(detectObsidianLocale()).toBe('en');
   });
 });

@@ -6,23 +6,27 @@
 
 /* Hide tab headers (note file names) everywhere. */
 body.privacy-guard-active .workspace-tab-header-container {
-  display: none !important;
+  display: none;
 }
 
 /* Hide the header of the blank view itself. */
 body.privacy-guard-active .workspace-leaf-content[data-type="privacy-guard-blank"] .view-header {
-  display: none !important;
+  display: none;
 }
 
-/* In the main area, hide every pane except the one holding the blank view. */
-body.privacy-guard-active .workspace-split.mod-root .workspace-leaf:not(:has(.privacy-guard-blank-view)),
-body.privacy-guard-active .workspace-split.mod-root .workspace-split:not(:has(.privacy-guard-blank-view)) {
-  display: none !important;
+/*
+ * In the main area, hide every pane except the blank view. JavaScript marks
+ * the blank view's ancestors with .privacy-guard-visible so no :has() selector
+ * is needed.
+ */
+body.privacy-guard-active .workspace-split.mod-root > :not(.privacy-guard-visible),
+body.privacy-guard-active .workspace-split.mod-root .workspace-split > :not(.privacy-guard-visible) {
+  display: none;
 }
 
 /* Hide other plugins' status bar items (word count, git branch, etc.). */
 body.privacy-guard-active .status-bar > :not(.privacy-guard-status) {
-  display: none !important;
+  display: none;
 }
 
 /* Hide overlays that may still show note names or previews. */
@@ -31,7 +35,12 @@ body.privacy-guard-active .popover,
 body.privacy-guard-active .menu,
 body.privacy-guard-active .notice-container,
 body.privacy-guard-active .tooltip {
-  display: none !important;
+  display: none;
+}
+
+/* Status indicator hidden by the "Show Status Indicator" setting. */
+.privacy-guard-status-hidden {
+  display: none;
 }
 
 .privacy-guard-blank-view {

@@ -32,7 +32,7 @@ export class FakeLeaf {
   detached = false;
   revealCount = 0;
   setViewStateCalls: Array<{ type: string; state?: Record<string, unknown>; active?: boolean }> = [];
-  view: { getViewType: () => string };
+  view: { getViewType: () => string; containerEl?: HTMLElement };
   app: unknown;
 
   constructor(

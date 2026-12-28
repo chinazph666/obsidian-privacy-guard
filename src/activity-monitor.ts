@@ -31,7 +31,7 @@ export class ActivityMonitor {
 
   private running = false;
   private paused = false;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private timer: number | null = null;
   private lastActivityAt = 0;
   private workspaceRefs: EventRef[] = [];
   private domListening = false;
@@ -149,7 +149,7 @@ export class ActivityMonitor {
 
   private clearTimer(): void {
     if (this.timer !== null) {
-      clearTimeout(this.timer);
+      window.clearTimeout(this.timer);
       this.timer = null;
     }
   }
@@ -157,7 +157,7 @@ export class ActivityMonitor {
   private schedule(): void {
     this.clearTimer();
     const delay = Math.max(0, this.getTimeoutMs());
-    this.timer = setTimeout(this.handleTimeout, delay);
+    this.timer = window.setTimeout(this.handleTimeout, delay);
   }
 
   private readonly handleTimeout = (): void => {
